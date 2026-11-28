@@ -140,6 +140,3 @@ export function findSignals(text: string): Hit[] {
   }
   return hits;
 }
-
-/** REA's own limit phrases, plus BLA's labels (same set as anti-bla `guard.ts`). */
-export const CAPACITY = /budget exceeded|conservatively bounded|header\/index admission is limited|maximum_[a-z_]+ \(|nesting exceeds \d+|exceeds? the retained evidence budget|artifact exceeds \d+ bytes|resource_constraint|Go module string framing is invalid/i;

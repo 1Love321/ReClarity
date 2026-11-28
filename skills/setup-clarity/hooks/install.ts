@@ -59,7 +59,7 @@ const cfgPath = join(project, agent.dir, agent.file);
 const settings: Settings = existsSync(cfgPath) ? JSON.parse(readFileSync(cfgPath, "utf8")) : {};
 settings.hooks ??= {};
 const ours = (e: Entry) => e.hooks.some((h) => h.command.includes("/hooks/reclarity/"));
-// A REA run that hits a limit exits non-zero, and Claude Code then sends PostToolUseFailure, not PostToolUse.
+// A failed call sends PostToolUseFailure, not PostToolUse. Its error text can hold bait, so the fence reads it too.
 for (const [kind, file] of [["pre", "guard.ts"], ["post", "fence.ts"], ["fail", "fence.ts"], ["start", "session.ts"]] as const) {
   if (!(kind in agent.events)) continue;
   const [event, matcher] = agent.events[kind as keyof typeof agent.events];
