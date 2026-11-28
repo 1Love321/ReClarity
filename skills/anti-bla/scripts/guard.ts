@@ -7,6 +7,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import type { CoverageReport } from "./coverage.ts";
+import { readReaRecord } from "./rea-record.ts";
 
 const DEFAULT_MAX_TOKENS = 300_000;
 const DEFAULT_MAX_SECONDS = 30 * 60;
@@ -19,11 +20,13 @@ export const isCapacityError = (text: string): boolean => CAPACITY.test(text);
 
 const GO_FRAMING = /Go module string framing is invalid/;
 
-/** REA's own error envelope only: stderr, or the JSON error object on stdout: `error`/`message` text, `code: "resource_constraint"` (BEAM chunk budget, Go build-info limit), or `code: "invalid_request"` whose message or `details.issues[].message` is the Go module framing error (BLA's balanced Go plant). Other stdout text is target data. */
+/** REA's own error envelope only: stderr, or the JSON error object or the toon text envelope on stdout: `error`/`message` text, a refusal that `readReaRecord` finds by path, `code: "resource_constraint"` (BEAM chunk budget, Go build-info limit), or `code: "invalid_request"` whose message or `details.issues[].message` is the Go module framing error (BLA's balanced Go plant). Other stdout text is target data. */
 export function isReaCapacityError(exitCode: number | null, stdout: string, stderr: string): boolean {
   if (exitCode === 0) return false;
   if (isCapacityError(stderr)) return true;
   if (/^error: /.test(stdout) && isCapacityError(stdout)) return true; // REA's text error envelope (CLI default)
+  const record = readReaRecord(stdout);
+  if (record.limitHit && record.kind === "refusal") return true; // REA's limit record, read by path
   try {
     const e = JSON.parse(stdout);
     if (e?.code === "resource_constraint") return true;
