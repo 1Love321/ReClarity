@@ -55,10 +55,17 @@ export function floodEntries<T extends { path: string; node: { size?: number; un
       else own.set(p, [f]);
     }
     const candidate = new Set([...under].filter(([, g]) => g.length >= FLOOD_MIN && !g.some((f) => platformNamed(f.path))).map(([d]) => d));
-    // A directory is named when a file of a directory that stays holds its path. The search starts with the files outside every candidate and adds the files of each candidate it names, so a file of a dropped tree cannot save another one.
+    // A directory is named when a file of a directory that stays holds its path. A file is a source only when each candidate directory above it is named (not only the one that holds it), so a file of a dropped tree cannot save another one. The search starts with the files that have no candidate above them and adds the files below each directory it names.
+    const above = new Map<T, string[]>();
+    for (const f of files) {
+      const parts = f.path.split("/");
+      parts.pop();
+      above.set(f, parts.map((_, i) => parts.slice(0, i + 1).join("/")).filter((d) => candidate.has(d)));
+    }
     const bytes = new Map<T, Buffer>();
     const named = new Set<string>();
-    let pending = files.filter((f) => !candidate.has(f.path.slice(0, Math.max(0, f.path.lastIndexOf("/")))));
+    const queued = new Set<T>(files.filter((f) => above.get(f)!.length === 0));
+    let pending = [...queued];
     while (pending.length) {
       const next: T[] = [];
       for (const f of pending) {
@@ -68,7 +75,10 @@ export function floodEntries<T extends { path: string; node: { size?: number; un
         for (const d of candidate) {
           if (named.has(d) || !b.includes(d)) continue;
           named.add(d);
-          next.push(...(own.get(d) ?? []));
+          for (const g of under.get(d)!) if (!queued.has(g) && above.get(g)!.every((a) => named.has(a))) {
+            queued.add(g);
+            next.push(g);
+          }
         }
       }
       pending = next;
