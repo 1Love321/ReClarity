@@ -11,6 +11,10 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and u
 - `fence.ts` capacity hint is a complete `run.ts` command with `--work` and `--rea`, rebuilt from the failed `rea` call when it names a configured target (refs #38). One live Claude Code session ran it; REA failed on the cleaned copy because the 21.6 MB ASAR header stays above 16 MiB.
 - `run.ts` runs REA with the `REA_ASAR_MAX_HEADER_BYTES` that `sanitize.ts` computes, and `isReaCapacityError` reads REA's text error on stdout. Before, REA's ASAR header error (text, on stdout) was not a capacity error. On the 21.6 MB sample REA then passed the header limit and did not finish in the 30 min cap. See `docs/auto-trigger.md`.
 
+### Changed
+
+- ASAR flood below REA's limit: `scan.ts` no longer reports a flood in an ASAR with a header of 16 MiB or less, and `sanitize.ts` copies that archive unchanged (refs #57). Before, 100 or more long-path tiny entries were cut at any size. The gate stays because the count rule without it also cuts real directories: on an electron-vite layout with 153 entries it drops 151, with `out/renderer/index.html`.
+
 ### Added
 
 - BLA 3.5.x: `fold-js.ts` folds the digest seed (`const S = L | (F.length >= 0 && D === K ? 1 : 0)`) and its alias, and prunes the dead bindings; coverage cleaning removes the 3.5.x Python tarpit (base-36 name suffix, unannotated shared slot, builtins alias, prefixed honeypot names). On 3.5.9 samples `fold-js.ts` folded nothing before.

@@ -47,9 +47,9 @@ describe("ASAR flood rule", () => {
     expect(sr.findings.find((f) => f.id === "asar_header_flood")!.where[0]).toBe(`${src}: 360 flood entries`);
   });
 
-  test("a flood spread one file per directory is still cut by the subtree count", () => {
+  test("a flood spread one file per directory is still cut by the subtree count, with bodies of any size", () => {
     const entries = [{ path: "package.json", node: {}, data: Buffer.from('{"name":"a","main":"m.js"}') }, { path: "m.js", node: {}, data: Buffer.from("1") }];
-    for (let i = 0; i < 150; i++) entries.push({ path: `enclave/shards/b${i}/s.json`, node: { pad: "x".repeat(112 * 1024) } as never, data: Buffer.from(`{"shardId":${i}}`) });
+    for (let i = 0; i < 150; i++) entries.push({ path: `enclave/shards/b${i}/s.json`, node: { pad: "x".repeat(112 * 1024) } as never, data: Buffer.from(JSON.stringify({ shardId: i, body: "b".repeat(300) })) });
     const src = join(tmp, "spread.asar");
     writeFileSync(src, buildAsar(entries));
     const r = sanitize(src, join(tmp, "out-spread"));
@@ -100,5 +100,26 @@ describe("ASAR flood rule", () => {
     const r = sanitize(src, join(tmp, "out-named"));
     expect(r.actions[0]!.kind).toBe("copied-asar-unchanged");
     expect(r.reaEnv.REA_ASAR_MAX_HEADER_BYTES).toBeDefined();
+  });
+
+  test("under REA's limit no directory is cut: an electron-vite layout with 100 or more renderer files is copied unchanged", () => {
+    // the page loads its files by relative URL, so no file holds the path of the assets directory
+    const name = (i: number) => `chunk-${i.toString().padStart(4, "0")}-${(i * 2654435761 % 1679616).toString(36)}.js`;
+    const entries = [
+      { path: "package.json", node: {}, data: Buffer.from('{"name":"app","main":"out/main/index.js"}') },
+      { path: "out/main/index.js", node: {}, data: Buffer.from('const { join } = require("path"); win.loadFile(join(__dirname, "../renderer/index.html"));') },
+      { path: "out/renderer/index.html", node: {}, data: Buffer.from(`<script type="module" src="./assets/${name(0)}"></script>`) },
+    ];
+    for (let i = 0; i < 150; i++) entries.push({ path: `out/renderer/assets/${name(i)}`, node: {}, data: Buffer.from(`// real asset ${i}\n`.repeat(40)) });
+    const src = join(tmp, "vite.asar");
+    writeFileSync(src, buildAsar(entries));
+    const orig = openAsar(src);
+    expect(orig.headerBytes).toBeLessThan(16 * MIB);
+    orig.close();
+    const before = sha(src);
+    const r = sanitize(src, join(tmp, "out-vite"));
+    expect(r.actions[0]!.kind).toBe("copied-asar-unchanged");
+    expect(sha(join(tmp, "out-vite", "vite.asar"))).toBe(before);
+    expect(scan(src).findings.some((f) => f.id === "asar_header_flood")).toBe(false);
   });
 });
