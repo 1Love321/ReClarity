@@ -7,6 +7,7 @@ Read from REA 6.8.0 (`src/domain/analysisSettingDefinitions.ts`, `src/domain/jav
 | Setting | Default | Max | Use |
 | --- | --- | --- | --- |
 | `REA_ASAR_MAX_HEADER_BYTES` | 16 MiB | 256 MiB | A BLA flood puts 4000 long-path entries in the ASAR header (17 MiB on `bankrupt`). Raising this lets REA read the original. `sanitize.ts` prints the value to use in `reaEnv`. A clean copy needs no change. |
+| `semantic_precision.alias_selections` | 512 | 9007199254740991 | REA 6.10.1 writes each semantic limit as a next-call parameter (`--semantic-precision <json>`; see the `controls` of its record). They are not constants. They do not clear the residual BLA 3.6.1 weave: 8 to 16 times the default kept the limit `limited`, and a 1,000,000 / 1 GiB budget made REA exit 1 in its worker. The answer is a copy the fold can prove (see `docs/techniques.md`). |
 | `--analysis-timeout-ms` | 300000 ms | see REA | `rea analyze-javascript-application` option (setting `javascript.analysis_timeout_ms`). Raise it for a large decoy build only after the clean copy still times out. |
 | `--max-heap-mb` | 1024 MiB | see REA | Same command (setting `javascript.max_heap_mb`). Same rule. |
 | `REA_REGEX_MATCHING_DEADLINE_MS`, `REA_REGEX_WORKER_HEAP_REQUEST_MIB` | REA default | see REA | String and procedure search over a decoy-heavy native binary. |
@@ -15,7 +16,7 @@ Read from REA 6.8.0 (`src/domain/analysisSettingDefinitions.ts`, `src/domain/jav
 
 ## Not tunable (constants)
 
-These cannot be raised. The answer is a clean copy.
+These cannot be raised. The answer is a clean copy. The semantic limits (`primitive-candidates`, `primitive-bytes`, `getter-expansion`, `alias-selections`) are next-call parameters in REA 6.10.1, listed above; their BLA shapes are here for reference.
 
 | Limit | Value | BLA shape that hits it |
 | --- | ---: | --- |

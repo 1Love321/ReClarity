@@ -101,10 +101,11 @@ export function reboundNames(program: Program): Set<string> {
 }
 
 /**
- * Top-level `const` seed constants whose name is bound once in the file. Shapes seen in BLA 3.1.0 and 3.2.2:
+ * Top-level `const` seed constants whose name is bound once in the file. Shapes seen in BLA 3.1.0, 3.2.2 and 3.6.1:
  *   const S = 4098631152 | (digest(0) === K ? 1 : 0)                          integrity-entangled
  *   const S = 305027790 ^ seal >>> 0 & 0xfffffffe | (digest(0) === K ? 1 : 0)   same, with --self-seal: any value of that parity
  *   const S = (cond ? process.pid & 0xff : 42) | 1                            any odd value in 1..255
+ *   const S = 0x4f | 1                                                        a fixed odd value BLA 3.6.1 writes
  * Unknown shapes, `let`/`var`, and names bound more than once return no seed, so nothing is folded for them.
  */
 export function findSeeds(program: Program, flag: SeedFlag = 1): Seed[] {
@@ -125,6 +126,10 @@ export function findSeeds(program: Program, flag: SeedFlag = 1): Seed[] {
       } else if (right.type === "ConditionalExpression" && isNum(right.consequent, 1) && isNum(right.alternate, 0) && lowBitZero(left)) {
         const evens = ODD_SAMPLES.map((v) => v ^ 1);
         seeds.push({ name: d.id.name, samples: flag === "either" ? [...ODD_SAMPLES, ...evens] : flag === 1 ? ODD_SAMPLES : evens });
+      } else if (isNum(right, 1) && left.type === "Literal" && typeof left.value === "number") {
+        // BLA 3.6.1 writes a fixed odd constant: `const S = 0x4f | 1`. Its value is
+        // in the file, so predicates on it fold exactly like a digest seed.
+        seeds.push({ name: d.id.name, samples: [left.value | 1] });
       } else if (isNum(right, 1) && byteMasked(left)) {
         seeds.push({ name: d.id.name, samples: ODD_SAMPLES });
       }
