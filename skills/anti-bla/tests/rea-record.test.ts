@@ -51,6 +51,67 @@ describe("key 1: REA's limit record, read by path", () => {
     }
   });
 
+  test("quoted keys with :, [ and { and keyless list blocks do not break the walk, in toon", () => {
+    const text = [
+      "tool: rea",
+      "version: 6.10.1",
+      "normalized_result:",
+      "  graph:",
+      "    nodes[1]:",
+      '      - id: "a,b"',
+      "        observations[1]:",
+      "          - kind: source",
+      "            properties:",
+      "              analysis_coverage:",
+      "                examination:",
+      "                  status: limited",
+      '                  reason: ""',
+      "                  semantic_resource_limits[2]: alias-selections,primitive-bytes",
+      "            noise:",
+      '              "a: b"[3]:',
+      "                - [1]: 2",
+      "                -",
+      "                - [0]:",
+      '              "x[y]": inside',
+      '              "z{w}":',
+      '                "k[1]"[1]:',
+      "                  - [1]: 0",
+      '              "line\\nbreak": "[]"',
+    ].join("\n");
+    expect(readReaRecord(text)).toEqual({ limitHit: true, kind: "coverage", status: "limited", limits: ["alias-selections", "primitive-bytes"] });
+  });
+
+  test("a list item that is itself a list, with items below it, does not break the walk, in toon", () => {
+    const text = [
+      "tool: rea",
+      "version: 6.10.1",
+      "normalized_result:",
+      "  graph:",
+      "    nodes[1]:",
+      '      - id: "a,b"',
+      "        observations[1]:",
+      "          - kind: source",
+      "            properties:",
+      "              analysis_coverage:",
+      "                examination:",
+      "                  status: limited",
+      '                  reason: ""',
+      "                  semantic_resource_limits[2]: alias-selections,primitive-bytes",
+      "    edges[2]:",
+      "      - [1]: -1",
+      "      - [3]:",
+      "        - [1]: 0",
+      "        - 1e+21",
+      '        - [2]: "true",null',
+    ].join("\n");
+    expect(readReaRecord(text)).toEqual({ limitHit: true, kind: "coverage", status: "limited", limits: ["alias-selections", "primitive-bytes"] });
+  });
+
+  test("a wanted list with elements that are not strings loses them, but keeps the record, in json", () => {
+    const text = '{"tool":"rea","version":"6.10.1","normalized_result":{"graph":{"nodes":[{"id":"a,b","observations":[{"kind":"source","properties":{"analysis_coverage":{"examination":{"status":"limited","reason":"","semantic_resource_limits":["alias-selections",7,null,{"x":1},"primitive-bytes"]}}}}]}]}}}';
+    expect(readReaRecord(text)).toEqual({ limitHit: true, kind: "coverage", status: "limited", limits: ["alias-selections", "primitive-bytes"] });
+  });
+
   test("a file of more than one chunk (1 MiB) gives the same record, in both forms", () => {
     const dir = mkdtempSync(join(tmpdir(), "antibla-rea-record-"));
     try {
