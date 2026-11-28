@@ -139,9 +139,13 @@ describe("fold-js keeps behavior it cannot prove unchanged", () => {
     expect(load(foldJs(reassigned).code).f!()).toBe("even");
   });
 
-  test("only a byte-masked `| 1` is a seed: a literal or unmasked left side keeps both arms", () => {
+  test("a literal `| 1` seed folds exactly (BLA 3.6.1), an unmasked left side does not", () => {
     const flags = "const FLAGS = 0x1000 | 1;\nfunction f() { if (FLAGS === 4097) return 'A'; return 'B'; }\nmodule.exports = { f };\n";
     expect(load(foldJs(flags).code).f!()).toBe("A");
+    expect(foldJs(flags).stats.branchesDropped).toBeGreaterThan(0);
+    const fixed = "const S = 0x4f | 1;\nfunction h() { if ((S & 1) === 1) return 'odd'; return 'even'; }\nmodule.exports = { h };\n";
+    expect(load(foldJs(fixed).code).h!()).toBe("odd");
+    expect(foldJs(fixed).stats.branchesDropped).toBeGreaterThan(0);
     const mode = "const MODE = (process.env.MODE_NUM | 0) | 1;\nfunction g() { return MODE !== 4097 ? 'other' : 'special'; }\nmodule.exports = { g };\n";
     expect(foldJs(mode).code).toBe(mode);
     const masked = "const S = (process.pid & 0xff) | 1;\nfunction h() { if ((S & 1) === 1) return 'odd'; return 'even'; }\nmodule.exports = { h };\n";
