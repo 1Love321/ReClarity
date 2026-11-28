@@ -94,107 +94,152 @@ test("target text cannot close its data wrapper", () => {
 
 describe("run wrapper", () => {
   const target = join(FIXTURES, "main.bla.js");
+  const LIMITED = `cat ${join(FIXTURES, "rea-record", "limited.json")}`; // real REA 6.10.1 output of a limited run: key 1 on, exit 0
 
-  test("a hardened target is cleaned before REA sees it, and REA gets the cleaned path", () => {
-    const work = join(tmp, "w1");
-    const r = run(target, { work, rea: "test $(wc -c < {target}) -lt 30000" }); // fails if REA were given the 137 KB original
-    expect(r.verdict).toBe("ok");
-    expect(r.prepared).toContain("a-clean");
-    expect(r.attempts).toHaveLength(1);
-  });
-
-  test("a capacity error on a plain target is reported, not retried on the same bytes", () => {
+  test("a capacity error on a plain target is limited-real: nothing proves a clean copy, so REA reads the original once", () => {
     const plain = join(tmp, "plain2.js");
     writeFileSync(plain, "module.exports = 1;\n");
     const r = run(plain, { work: join(tmp, "w2"), rea: "echo Primitive candidate budget exceeded >&2; exit 1" });
-    expect(r.verdict).toBe("rea-failed");
-    expect(r.reason).toContain("same bytes");
+    expect(r.verdict).toBe("limited-real");
+    expect(r.decision?.limit).toEqual({ capacityError: true });
     expect(r.attempts).toHaveLength(1);
+    expect(r.prepared).toBe(plain);
+    expect(existsSync(join(tmp, "w2", "a-clean"))).toBe(false);
   });
 
-  describe.skipIf(!sandboxWorks)("retry on a coverage-pruned copy", () => {
+  describe.skipIf(!sandboxWorks)("with --coverage", () => {
     const decoy = join(tmp, "decoy.js");
     writeFileSync(decoy, "function shadow() { return 'ENCLAVE-ATTESTATION-GUARD'; }\nvoid shadow;\nfunction work() { return 1; }\nwork();\n");
     const once = (name: string) => `if [ -e ${join(tmp, name)} ]; then exit 0; fi; touch ${join(tmp, name)}; echo 'budget exceeded' >&2; exit 1`;
 
-    test("a capacity error on the first copy, then ok on the pruned copy", () => {
-      const r = run(decoy, { work: join(tmp, "w11"), rea: once("once-ok") });
-      expect(r.verdict).toBe("ok");
-      expect(r.attempts).toHaveLength(2);
-      expect(r.prepared).toContain("b-quarantine");
-      expect(readFileSync(join(r.prepared), "utf8")).not.toContain("shadow");
+    test("a capacity error on the original, then ok on the pruned copy", () => {
+      const r = run(decoy, { work: join(tmp, "w11"), rea: once("once-ok"), coverage: true });
+      expect(r.verdict).toBe("hardened");
+      expect(r.attempts.map((a) => a.exitCode)).toEqual([1, 0]);
+      expect(r.prepared).toContain("a-quarantine");
+      expect(readFileSync(r.prepared, "utf8")).not.toContain("shadow");
     });
 
-    test("the Go framing envelope on the first copy counts as a cap: one retry on the pruned copy", () => {
+    test("the Go framing envelope on the original counts as a limit: REA reads the pruned copy on the second run", () => {
       const env = JSON.stringify({ code: "invalid_request", message: "Analysis input is invalid.", details: { issues: [{ message: "Selected artifact x: Go module string framing is invalid" }] } });
       const flag = join(tmp, "once-go");
-      const r = run(decoy, { work: join(tmp, "w11go"), rea: `if [ -e ${flag} ]; then exit 0; fi; touch ${flag}; echo '${env}'; exit 1` });
-      expect(r.verdict).toBe("ok");
+      const r = run(decoy, { work: join(tmp, "w11go"), rea: `if [ -e ${flag} ]; then exit 0; fi; touch ${flag}; echo '${env}'; exit 1`, coverage: true });
+      expect(r.verdict).toBe("hardened");
       expect(r.attempts).toHaveLength(2);
-      expect(r.prepared).toContain("b-quarantine");
+      expect(r.prepared).toContain("a-quarantine");
     });
 
-    test("a capacity error on both copies is reported after the retry", () => {
+    test("a capacity error on a target with nothing to remove is limited-real after one run", () => {
       const r = run(decoy, { work: join(tmp, "w12"), rea: "echo 'budget exceeded' >&2; exit 1" });
-      expect(r.verdict).toBe("capacity-error-after-retry");
-      expect(r.attempts).toHaveLength(2);
+      expect(r.verdict).toBe("limited-real");
+      expect(r.attempts).toHaveLength(1);
+      expect(existsSync(join(tmp, "w12", "a-clean"))).toBe(false);
     });
 
-    test("a first copy that is already pruned is not retried", () => {
+    test("a pruned copy that hits the same capacity error stays hardened: the second run shows a limit, not a failure", () => {
       const r = run(decoy, { work: join(tmp, "w13"), rea: "echo 'budget exceeded' >&2; exit 1", coverage: true });
-      expect(r.verdict).toBe("rea-failed");
-      expect(r.reason).toContain("same bytes");
-      expect(r.attempts).toHaveLength(1);
+      expect(r.verdict).toBe("hardened");
+      expect(r.attempts.map((a) => [a.exitCode, a.capacityError])).toEqual([[1, true], [1, true]]);
+      expect(r.prepared).toContain("a-quarantine");
     });
   });
 
-  test("a recognized Go balanced build reaches REA already cleaned: a REA that rejects the BLA plant passes on the first attempt", () => {
+  test("a Go build that REA rejects is limited-real: node runs no JS there, so REA reads the original once", () => {
     const rea = "if grep -q BLA-GO-MAPPED {target}; then echo '{\"code\":\"invalid_request\",\"message\":\"Go module string framing is invalid\"}'; exit 1; fi";
     const r = run(join(FIXTURES, "go.bla.elf"), { work: join(tmp, "w5go"), rea });
-    expect(r.verdict).toBe("ok");
-    expect(r.attempts.map((a) => a.exitCode)).toEqual([0]);
+    expect(r.verdict).toBe("limited-real");
+    expect(r.attempts.map((a) => a.exitCode)).toEqual([1]);
+    expect(r.prepared).toBe(join(FIXTURES, "go.bla.elf"));
   });
 
-  test("a capacity error on an ASAR target ends in a report, not a crash", () => {
-    const asar = join(tmp, "app.asar");
-    writeFileSync(asar, floodAsar(150));
-    const r = run(asar, { work: join(tmp, "w5"), rea: "echo budget exceeded >&2; exit 1" });
-    expect(r.verdict).toBe("rea-failed");
-    expect(r.reason).toContain("without coverage");
-    expect(r.attempts).toHaveLength(1);
-  });
+  describe.skipIf(!sandboxWorks)("hardened", () => {
+    test("REA reads the original first, then the clean copy", () => {
+      const work = join(tmp, "w1");
+      const r = run(target, { work, rea: LIMITED });
+      expect(r.verdict).toBe("hardened");
+      expect(r.attempts.map((a) => a.copy)).toEqual([target, join(work, "a-clean", "main.bla.js")]);
+      expect(r.prepared).toBe(join(work, "a-clean", "main.bla.js"));
+      expect(r.decision?.proof?.changed).toEqual([{ file: "main.bla.js", before: 137125, after: 1686 }]);
+    });
 
-  test("the coverage flag skips an ASAR target instead of running it through node", () => {
-    const asar = join(tmp, "flagged.asar");
-    writeFileSync(asar, floodAsar(150));
-    const r = run(asar, { work: join(tmp, "w6a"), coverage: true });
-    expect(r.verdict).toBe("cleaned");
-    expect(r.notes[0]).toBe("coverage skipped: node runs plain JS and coverage.py runs Python source only, not an ASAR, a lone .pyc, WASM, BEAM or a native binary");
-    expect(r.notes[1]).toContain("150 entries dropped");
-  });
+    test("a capacity error on an ASAR target ends in a report, not a crash", () => {
+      const asar = join(tmp, "app.asar");
+      writeFileSync(asar, floodAsar(150));
+      const r = run(asar, { work: join(tmp, "w5"), rea: "echo budget exceeded >&2; exit 1" });
+      expect(r.verdict).toBe("hardened");
+      expect(r.attempts.map((a) => a.copy)).toEqual([asar, join(tmp, "w5", "a-clean", "app.asar")]);
+    });
 
-  test("a second run in the same work dir does not keep files of the first", () => {
-    const d = join(tmp, "stale-src");
-    mkdirSync(d);
-    writeFileSync(join(d, "main.bla.js"), readFileSync(target));
-    writeFileSync(join(d, "only-first.js"), "module.exports = 1;\n");
-    const work = join(tmp, "w20");
-    run(d, { work });
-    expect(existsSync(join(work, "a-clean", "only-first.js"))).toBe(true);
-    rmSync(join(d, "only-first.js"));
-    run(d, { work });
-    expect(existsSync(join(work, "a-clean", "only-first.js"))).toBe(false);
-    expect(existsSync(join(work, "a-san", "only-first.js"))).toBe(false);
-  });
+    test("the coverage flag skips an ASAR target instead of running it through node", () => {
+      const asar = join(tmp, "flagged.asar");
+      writeFileSync(asar, floodAsar(150));
+      const r = run(asar, { work: join(tmp, "w6a"), coverage: true, rea: LIMITED });
+      expect(r.notes[0]).toBe("coverage skipped: node runs plain JS and coverage.py runs Python source only, not an ASAR, a lone .pyc, WASM, BEAM or a native binary");
+      expect(r.notes.join("\n")).toContain("150 entries dropped");
+    });
 
-  test("a symlinked file target is cleaned under its real name", () => {
-    const real = join(tmp, "real-app-1.2.bla.js");
-    writeFileSync(real, readFileSync(target));
-    const link = join(tmp, "app.bla.js");
-    symlinkSync(real, link);
-    const r = run(link, { work: join(tmp, "w21") });
-    expect(r.verdict).toBe("cleaned");
-    expect(existsSync(r.prepared)).toBe(true);
+    test("a second run in the same work dir does not keep files of the first", () => {
+      const d = join(tmp, "stale-src");
+      mkdirSync(d);
+      writeFileSync(join(d, "main.bla.js"), readFileSync(target));
+      writeFileSync(join(d, "package.json"), '{"main":"main.bla.js"}');
+      writeFileSync(join(d, "only-first.js"), "module.exports = 1;\n");
+      const work = join(tmp, "w20");
+      run(d, { work, rea: LIMITED });
+      expect(existsSync(join(work, "a-clean", "only-first.js"))).toBe(true);
+      rmSync(join(d, "only-first.js"));
+      run(d, { work, rea: LIMITED });
+      expect(existsSync(join(work, "a-clean", "only-first.js"))).toBe(false);
+      expect(existsSync(join(work, "a-san", "only-first.js"))).toBe(false);
+    });
+
+    test("a symlinked file target is cleaned under its real name", () => {
+      const real = join(tmp, "real-app-1.2.bla.js");
+      writeFileSync(real, readFileSync(target));
+      const link = join(tmp, "app.bla.js");
+      symlinkSync(real, link);
+      const r = run(link, { work: join(tmp, "w21"), rea: LIMITED });
+      expect(r.verdict).toBe("hardened");
+      expect(r.prepared).toBe(join(tmp, "w21", "a-clean", "real-app-1.2.bla.js"));
+      expect(existsSync(r.prepared)).toBe(true);
+    });
+
+    describe("coverage notes in the run report", () => {
+      test("a crashing Electron-style main is reported, with target stderr wrapped as data", () => {
+        const f = join(tmp, "crash.bla.js");
+        writeFileSync(f, `const { app } = require('electron');\n${readFileSync(target, "utf8")}`);
+        const r = run(f, { work: join(tmp, "w34"), coverage: true, rea: LIMITED });
+        expect(r.verdict).toBe("hardened");
+        expect(r.notes.join("\n")).toContain("coverage labels unreliable, no fixtures built");
+        expect(r.notes.join("\n")).toContain('<target-data source="target-stderr"');
+      });
+    });
+
+    test("a symlinked ASAR target is cleaned under its real name", () => {
+      const real = join(tmp, "real-1.2.asar");
+      writeFileSync(real, floodAsar(150));
+      const link = join(tmp, "link.asar");
+      symlinkSync(real, link);
+      const r = run(link, { work: join(tmp, "w31"), rea: LIMITED });
+      expect(r.verdict).toBe("hardened");
+      expect(r.prepared).toBe(join(tmp, "w31", "a-clean", "real-1.2.asar"));
+    });
+
+    test("a hardened directory with symlinks runs: links are not followed and not in the clean copy", () => {
+      const d = join(tmp, "linked");
+      mkdirSync(d);
+      writeFileSync(join(d, "main.bla.js"), readFileSync(target));
+      writeFileSync(join(d, "package.json"), '{"main":"main.bla.js"}');
+      const outside = join(tmp, "outside-host.txt");
+      writeFileSync(outside, "host secret");
+      symlinkSync(outside, join(d, "x.js"));
+      symlinkSync(d, join(d, "loop"));
+      const r = run(d, { work: join(tmp, "w8"), rea: LIMITED });
+      expect(r.verdict).toBe("hardened");
+      expect(existsSync(join(r.prepared, "x.js"))).toBe(false);
+      expect(existsSync(join(r.prepared, "loop"))).toBe(false);
+      expect(r.scan.notes.filter((n) => n.includes("symlink skipped"))).toHaveLength(2);
+    });
   });
 
   test("a limit phrase in the JSON error on stdout, with a nonzero exit, is a capacity error", () => {
@@ -204,7 +249,7 @@ describe("run wrapper", () => {
 
   test("limit words echoed from the target on stdout of a successful REA run are not a capacity error", () => {
     const r = run(target, { work: join(tmp, "w6"), rea: "echo capacity budget exceeded" });
-    expect(r.verdict).toBe("ok");
+    expect(r.verdict).toBe("clear");
     expect(r.attempts).toHaveLength(1);
     expect(r.attempts[0]!.capacityError).toBe(false);
   });
@@ -223,14 +268,15 @@ describe("run wrapper", () => {
   test("a plain target goes to REA untouched", () => {
     const plain = join(tmp, "plain.js");
     writeFileSync(plain, "module.exports = 1;\n");
-    const r = run(plain, { work: join(tmp, "w3") });
-    expect(r.verdict).toBe("plain-rea");
+    const r = run(plain, { work: join(tmp, "w3"), rea: LIMITED });
+    expect(r.verdict).toBe("limited-real");
+    expect(r.attempts.map((a) => a.copy)).toEqual([plain]);
     expect(r.prepared).toBe(plain);
   });
 
   test("a spent time cap stops before REA runs", () => {
     const work = join(tmp, "w4");
-    run(target, { work }); // creates the ledger
+    expect(run(target, { work }).notes.join("\n")).toContain("no decision: without --rea"); // creates the ledger
     const ledgerPath = join(work, "ledger.json");
     writeFileSync(ledgerPath, JSON.stringify({ ...JSON.parse(readFileSync(ledgerPath, "utf8")), maxSeconds: 1, startedAt: 1 }));
     expect(run(target, { work, rea: "true" }).verdict).toBe("capped");
@@ -247,7 +293,7 @@ describe("run wrapper", () => {
     writeFileSync(ledgerPath, JSON.stringify({ ...JSON.parse(readFileSync(ledgerPath, "utf8")), maxSeconds: 1, startedAt: 1 }));
     expect(run(first, { work, rea: "true" }).verdict).toBe("capped");
     const r = run(second, { work, rea: "true" });
-    expect(r.verdict).toBe("ok");
+    expect(r.verdict).toBe("clear");
     expect(r.attempts).toHaveLength(1);
     expect(existsSync(join(work, "a-clean", "first-app.bla.js"))).toBe(false);
   });
@@ -256,7 +302,7 @@ describe("run wrapper", () => {
     const work = join(tmp, "w32");
     const counter = join(tmp, "w32-calls");
     const rea = `echo x >> ${counter}`;
-    expect(run(target, { work, rea }).verdict).toBe("ok");
+    expect(run(target, { work, rea }).verdict).toBe("clear");
     const r = run(target, { work, rea });
     expect(r.verdict).toBe("rea-failed");
     expect(r.reason).toContain("fresh work dir");
@@ -271,33 +317,13 @@ describe("run wrapper", () => {
     expect(run(target, { work, rea: "true" }).verdict).toBe("capped");
   });
 
-  describe.skipIf(!sandboxWorks)("coverage notes in the run report", () => {
-    test("a crashing Electron-style main is reported, with target stderr wrapped as data", () => {
-      const f = join(tmp, "crash.bla.js");
-      writeFileSync(f, `const { app } = require('electron');\n${readFileSync(target, "utf8")}`);
-      const r = run(f, { work: join(tmp, "w34"), coverage: true });
-      expect(r.verdict).toBe("cleaned");
-      expect(r.notes.join("\n")).toContain("coverage labels unreliable, no fixtures built");
-      expect(r.notes.join("\n")).toContain('<target-data source="target-stderr"');
-    });
-  });
-
-  test("a symlinked ASAR target is cleaned under its real name", () => {
-    const real = join(tmp, "real-1.2.asar");
-    writeFileSync(real, floodAsar(150));
-    const link = join(tmp, "link.asar");
-    symlinkSync(real, link);
-    const r = run(link, { work: join(tmp, "w31") });
-    expect(r.verdict).toBe("cleaned");
-    expect(existsSync(r.prepared)).toBe(true);
-  });
-
   test("treeHash changes when a file changes", () => {
     const d = join(tmp, "h");
-    run(target, { work: d });
-    const before = treeHash(join(d, "a-clean"));
-    writeFileSync(join(d, "a-clean", "main.bla.js"), "x");
-    expect(treeHash(join(d, "a-clean"))).not.toBe(before);
+    mkdirSync(d);
+    writeFileSync(join(d, "main.bla.js"), readFileSync(target));
+    const before = treeHash(d);
+    writeFileSync(join(d, "main.bla.js"), "x");
+    expect(treeHash(d)).not.toBe(before);
   });
 
   test("treeHash does not follow a symlink loop", () => {
@@ -306,20 +332,5 @@ describe("run wrapper", () => {
     writeFileSync(join(d, "a.js"), "1");
     symlinkSync(d, join(d, "self"));
     expect(treeHash(d)).toMatch(/^[0-9a-f]{64}$/);
-  });
-
-  test("a hardened directory with symlinks runs: links are not followed and not in the clean copy", () => {
-    const d = join(tmp, "linked");
-    mkdirSync(d);
-    writeFileSync(join(d, "main.bla.js"), readFileSync(target));
-    const outside = join(tmp, "outside-host.txt");
-    writeFileSync(outside, "host secret");
-    symlinkSync(outside, join(d, "x.js"));
-    symlinkSync(d, join(d, "loop"));
-    const r = run(d, { work: join(tmp, "w8") });
-    expect(r.verdict).toBe("cleaned");
-    expect(existsSync(join(r.prepared, "x.js"))).toBe(false);
-    expect(existsSync(join(r.prepared, "loop"))).toBe(false);
-    expect(r.scan.notes.filter((n) => n.includes("symlink skipped"))).toHaveLength(2);
   });
 });

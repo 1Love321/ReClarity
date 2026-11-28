@@ -174,7 +174,8 @@ function channels(o: Observation): Map<string, string> {
   return m;
 }
 
-function diffChannels(a: Map<string, string>, b: Map<string, string>): Map<string, [string, string]> {
+/** The channels in which two runs differ, each with its two texts. A channel that one run lacks reads `(absent)`. */
+export function diffChannels(a: Map<string, string>, b: Map<string, string>): Map<string, [string, string]> {
   const out = new Map<string, [string, string]>();
   for (const k of new Set([...a.keys(), ...b.keys()])) {
     const x = a.get(k) ?? "(absent)";
@@ -182,6 +183,19 @@ function diffChannels(a: Map<string, string>, b: Map<string, string>): Map<strin
     if (x !== y) out.set(k, [x, y]);
   }
   return out;
+}
+
+/** One run with nothing attached: its exit status and its output channels (stdout, stderr, exit status, files written, IPC calls, other events, globals). */
+export interface AloneRun {
+  exitCode: number | null;
+  timedOut: boolean;
+  channels: Map<string, string>;
+}
+
+/** One run of `entry` in the folder `root`, in the sandbox with nothing attached: the baseline run of `runtimeGuard` without its coverage. For `decide.ts`, which compares a build with its clean copy. */
+export function runAlone(root: string, entry: string, timeoutSec = 30): AloneRun {
+  const o = runOnce(root, entry, undefined, timeoutSec, new Map());
+  return { exitCode: o.exitCode, timedOut: o.timedOut, channels: channels(o) };
 }
 
 /** Runs of bytes where the probed run and the baseline disagree, minus bytes that vary between baseline runs. */
@@ -224,7 +238,8 @@ function diffCode(root: string, base: Observation, noise: Observation, probed: O
   return { paths, omitted };
 }
 
-function extractAsar(path: string, out: string): void {
+/** Unpack an ASAR for a run under node: its files go to `out`, without flood entries, links and unpacked files. */
+export function extractAsar(path: string, out: string): void {
   const asar = openAsar(path);
   try {
     for (const f of asar.files) {
