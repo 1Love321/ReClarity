@@ -122,4 +122,32 @@ describe("ASAR flood rule", () => {
     expect(sha(join(tmp, "out-vite", "vite.asar"))).toBe(before);
     expect(scan(src).findings.some((f) => f.id === "asar_header_flood")).toBe(false);
   });
+
+  test("#68: a flood whose files name its root stays no more when each directory holds fewer than 100 files", () => {
+    const rows = [
+      { name: "self99", perDir: 99, dirs: 101, self: true, dropped: 9999 },
+      { name: "plain99", perDir: 99, dirs: 101, self: false, dropped: 9999 },
+      { name: "self100", perDir: 100, dirs: 100, self: true, dropped: 10000 },
+    ];
+    for (const row of rows) {
+      const entries = [
+        { path: "package.json", node: {}, data: Buffer.from('{"name":"shop","main":"src/main.js"}') },
+        { path: "src/main.js", node: {}, data: Buffer.from("module.exports = 1;") },
+      ];
+      let n = 0;
+      for (let d = 0; d < row.dirs; d++) for (let i = 0; i < row.perDir; i++)
+        entries.push({ path: `enclave/shards/b${d}/s${i}.json`, node: { pad: "x".repeat(1780) } as never, data: Buffer.from(row.self ? `{"root":"enclave/shards","id":${n++}}` : `{"id":${n++}}`) });
+      const src = join(tmp, `${row.name}.asar`);
+      writeFileSync(src, buildAsar(entries));
+      const orig = openAsar(src);
+      expect(orig.headerBytes).toBeGreaterThan(16 * MIB);
+      orig.close();
+      const r = sanitize(src, join(tmp, `out-${row.name}`));
+      expect(r.actions[0]!.kind).toBe("asar-flood-dropped");
+      expect(r.actions[0]!.detail).toContain(`${row.dropped} entries dropped; ${row.dropped} under enclave/`);
+      const out = openAsar(join(tmp, `out-${row.name}`, `${row.name}.asar`));
+      expect(out.files.map((f) => f.path).sort()).toEqual(["package.json", "src/main.js"]);
+      out.close();
+    }
+  });
 });
