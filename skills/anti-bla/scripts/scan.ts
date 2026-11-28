@@ -336,7 +336,6 @@ function scanAsar(path: string, acc: Acc): void {
   try {
     const flood = floodEntries(asar.files, asar.headerBytes, (f) => asar.read(f)).entries;
     if (flood.length >= FLOOD_MIN) acc.add("asar_header_flood", `${path}: ${flood.length} flood entries`, flood.length);
-    if (asar.headerBytes > REA_ASAR_DEFAULT_HEADER) acc.add("asar_header_flood", `${path}: header ${asar.headerBytes} B > 16 MiB`);
     let jsCount = 0;
     for (const f of asar.files) {
       if (f.path.length >= 200 || f.path.includes("node_modules/") || !/\.(c|m)?js$/.test(f.path) || (f.node.size ?? 0) > MAX_JS) continue;

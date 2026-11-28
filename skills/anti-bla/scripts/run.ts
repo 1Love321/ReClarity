@@ -1,19 +1,18 @@
 #!/usr/bin/env bun
-// Wrapper for one target: scan first, clean a copy when BLA shapes show, run REA under the caps.
-// A REA capacity error gets ONE retry, and only on a differently cleaned copy. The original is never written.
+// Wrapper for one target: scan, run REA on the ORIGINAL under the caps, read the result of REA with `decide.ts`, and
+// run REA once more on the clean copy only when the verdict is `hardened` (both keys on). The original is never written.
 //   bun run.ts <target> --work <dir> [--rea "rea ... {target}"] [--coverage] [--runtime-guard]
-import { lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, statSync } from "node:fs";
-import { basename, join } from "node:path";
-import { coverage, hasSandbox, quarantineCopy } from "./coverage.ts";
-import { foldPath } from "./fold-js.ts";
-import { admit, asData, check, inputHash, isReaCapacityError, loadLedger, mayRetry, newLedger, saveLedger, type Ledger } from "./guard.ts";
+import { closeSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { cleanCopy, decide, edges, reaLimit, type Decision, type ReaResult, type Verdict } from "./decide.ts";
+import { admit, asData, check, inputHash, isReaCapacityError, loadLedger, newLedger, saveLedger, type Ledger } from "./guard.ts";
 import { runtimeGuard, type GuardReport } from "./runtime-guard.ts";
-import { sanitize } from "./sanitize.ts";
 import { scan, type ScanReport } from "./scan.ts";
 
-export interface ReaAttempt {
+/** One run of REA, as the report shows it. */
+export interface ReaAttempt extends ReaResult {
+  /** Path REA read: the target, or its clean copy. */
   copy: string;
-  exitCode: number | null;
   capacityError: boolean;
   /** Tail of REA output, wrapped as data. */
   output: string;
@@ -23,11 +22,14 @@ export interface RunReport {
   target: string;
   scan: ScanReport;
   attempts: ReaAttempt[];
-  /** Path REA should read; equals the target when scan found nothing. */
+  /** Path REA reads next: the target, or its clean copy when the verdict is `hardened`. */
   prepared: string;
-  verdict: "plain-rea" | "cleaned" | "capped" | "capacity-error-after-retry" | "rea-failed" | "ok";
+  /** `rea-failed`: REA failed for a reason that is not a limit, or the ledger already tried these bytes. `capped`: a cap of the ledger stopped the run. Left out without `--rea`: there is no result of REA to read. */
+  verdict?: Verdict | "capped" | "rea-failed";
+  /** The decision of `decide.ts`: key 1, key 2 and the proof numbers. Present after REA ran on the target and showed a limit. */
+  decision?: Decision;
   reason?: string;
-  /** Coverage notes from every sandbox run (crash, time limit). Target stderr inside is wrapped as data. */
+  /** Notes of the cleaning and of the decision. Target text inside is wrapped as data. */
   notes: string[];
   /** Present with `--runtime-guard`: the target run with and without inspector signals, on the ORIGINAL build. */
   runtimeGuard?: GuardReport;
@@ -52,31 +54,31 @@ const executable = (target: string): boolean => {
 
 /** Sanitize, then fold, into work/<tag>. Returns the cleaned path; coverage notes go to `notes`. */
 export function prepare(target: string, work: string, tag: string, withCoverage: boolean, notes: string[] = [], reaEnv: Record<string, string> = {}): string {
-  const src = realpathSync(target);
-  for (const d of [`${tag}-san`, `${tag}-clean`, `${tag}-quarantine`, `${tag}-quarantine.quarantine.json`]) rmSync(join(work, d), { recursive: true, force: true });
-  const san = join(work, `${tag}-san`);
-  const cleaned = sanitize(src, san);
-  Object.assign(reaEnv, cleaned.reaEnv);
-  for (const a of cleaned.actions) if (a.kind === "asar-flood-dropped") notes.push(`${a.path}: ${a.detail}`);
-  const isDir = statSync(src).isDirectory();
-  const sanitized = isDir ? san : join(san, basename(src));
-  const folded = join(work, `${tag}-clean`, isDir ? "" : basename(src));
-  mkdirSync(join(work, `${tag}-clean`), { recursive: true });
-  notes.push(...foldPath(sanitized, folded).notes);
-  if (!withCoverage) return folded;
-  const quarantined = join(work, `${tag}-quarantine`);
-  const report = coverage(folded);
-  notes.push(...report.notes);
-  quarantineCopy(folded, report, quarantined);
-  return isDir ? quarantined : join(quarantined, basename(src));
+  return cleanCopy(target, work, tag, withCoverage, notes, reaEnv).path;
 }
 
-function runRea(template: string, copy: string, ledger: Ledger, env: Record<string, string>): ReaAttempt {
+/** One run of REA on `copy`. All of its stdout goes to the file `spool`: on a hardened build it is 72 to 94 MB, too much to hold. */
+function runRea(template: string, copy: string, ledger: Ledger, env: Record<string, string>, spool: string): ReaAttempt {
   const left = Math.max(1, ledger.maxSeconds - (Math.floor(Date.now() / 1000) - ledger.startedAt));
   const cmd = template.replaceAll("{target}", `'${copy.replaceAll("'", "'\\''")}'`);
-  const r = Bun.spawnSync(["sh", "-c", cmd], { env: { ...process.env, ...env }, timeout: left * 1000, killSignal: "SIGKILL", stdout: "pipe", stderr: "pipe" });
-  const text = `${r.stdout.toString()}\n${r.stderr.toString()}`;
-  return { copy, exitCode: r.exitCode ?? null, capacityError: isReaCapacityError(r.exitCode ?? null, r.stdout.toString(), r.stderr.toString()), output: asData(text.slice(-4000), "rea-output") };
+  const fd = openSync(spool, "w");
+  let done: { exitCode: number | null; stderr: Buffer };
+  try {
+    const p = Bun.spawnSync(["sh", "-c", cmd], { env: { ...process.env, ...env }, timeout: left * 1000, killSignal: "SIGKILL", stdout: fd, stderr: "pipe" });
+    done = { exitCode: p.exitCode ?? null, stderr: p.stderr };
+  } finally {
+    closeSync(fd);
+  }
+  const stderr = done.stderr.toString();
+  const { head, tail } = edges(spool);
+  return {
+    copy,
+    exitCode: done.exitCode,
+    stderr,
+    spool,
+    capacityError: isReaCapacityError(done.exitCode, head, stderr),
+    output: asData(`${tail}\n${stderr}`.slice(-4000), "rea-output"),
+  };
 }
 
 export function run(target: string, opts: { work: string; rea?: string; coverage?: boolean; runtimeGuard?: boolean }): RunReport {
@@ -86,43 +88,43 @@ export function run(target: string, opts: { work: string; rea?: string; coverage
   const saved = loadLedger(ledgerPath);
   saved.target ??= real;
   const ledger: Ledger = saved.target === real ? saved : { ...newLedger(), target: real };
-  const notes: string[] = [];
-  const reaEnv: Record<string, string> = {}; // e.g. REA_ASAR_MAX_HEADER_BYTES for an ASAR header the cleaning cannot shrink
   const s = scan(target);
-  const cleaned = s.score > 0;
-  const withCoverage = !!opts.coverage && executable(target);
-  if (opts.coverage && !withCoverage) notes.push("coverage skipped: node runs plain JS and coverage.py runs Python source only, not an ASAR, a lone .pyc, WASM, BEAM or a native binary");
-  const prepared = cleaned ? prepare(target, opts.work, "a", withCoverage, notes, reaEnv) : target;
-  const rep: RunReport = { tool: "anti-bla/run", target, scan: s, attempts: [], prepared, verdict: cleaned ? "cleaned" : "plain-rea", notes };
+  const rep: RunReport = { tool: "anti-bla/run", target, scan: s, attempts: [], prepared: target, notes: [] };
+  if (opts.coverage && !executable(target)) rep.notes.push("coverage skipped: node runs plain JS and coverage.py runs Python source only, not an ASAR, a lone .pyc, WASM, BEAM or a native binary");
   if (opts.runtimeGuard) rep.runtimeGuard = runtimeGuard(target);
   if (opts.rea) {
     const first = check(ledger);
     if (!first.ok) return { ...rep, verdict: "capped", reason: first.reason };
-    if (!admit(ledger, treeHash(prepared))) return { ...rep, verdict: "rea-failed", reason: "already tried these bytes; use a fresh work dir to re-run" };
-    let a = runRea(opts.rea, prepared, ledger, reaEnv);
-    rep.attempts.push(a);
-    if (a.capacityError) {
-      const coverageOnRetry = hasSandbox() && executable(target);
-      const second = prepare(target, opts.work, "b", coverageOnRetry, notes, reaEnv);
-      const secondHash = treeHash(second);
-      if (ledger.tried.includes(inputHash(secondHash))) {
+    const tried = "already tried these bytes; use a fresh work dir to re-run";
+    if (!admit(ledger, treeHash(real))) return { ...rep, verdict: "rea-failed", reason: tried };
+    rep.attempts.push(runRea(opts.rea, target, ledger, {}, join(opts.work, "rea-1.stdout")));
+    const firstRun = rep.attempts[0]!;
+    const d = decide(target, firstRun, { work: opts.work, coverage: opts.coverage });
+    rep.notes.push(...d.notes);
+    // a run that failed and shows no limit is a failure of REA, not a verdict on the target
+    rep.verdict = d.verdict === "clear" && firstRun.exitCode !== 0 ? "rea-failed" : d.verdict;
+    if (d.verdict !== "clear") {
+      rep.decision = d;
+      rep.prepared = d.path;
+    }
+    if (d.verdict === "hardened") {
+      const second = check(ledger);
+      if (!second.ok) {
+        rep.verdict = "capped";
+        rep.reason = second.reason;
+      } else if (!admit(ledger, treeHash(d.path))) {
         rep.verdict = "rea-failed";
-        rep.reason = `capacity error; the retry copy (prepared ${coverageOnRetry ? "with" : "without"} coverage) has the same bytes as the copy already tried, so it is not retried`;
+        rep.reason = tried;
       } else {
-        const v = mayRetry(ledger, secondHash);
-        if (v.ok && check(ledger).ok) {
-          admit(ledger, secondHash);
-          a = runRea(opts.rea, second, ledger, reaEnv);
-          rep.attempts.push(a);
-          rep.prepared = second;
-          rep.verdict = a.capacityError ? "capacity-error-after-retry" : "ok";
-        } else {
-          rep.verdict = "capacity-error-after-retry";
-          rep.reason = v.ok ? "time or token cap reached before the retry" : v.reason;
+        const b = runRea(opts.rea, d.path, ledger, d.env, join(opts.work, "rea-2.stdout"));
+        rep.attempts.push(b);
+        if (b.exitCode !== 0 && !reaLimit(b)) {
+          rep.verdict = "rea-failed";
+          rep.reason = "REA failed on the clean copy for a reason that is not a limit";
         }
       }
-    } else rep.verdict = a.exitCode === 0 ? "ok" : "rea-failed";
-  }
+    }
+  } else rep.notes.push("no decision: without --rea there is no result of REA to read. Nothing is cleaned, and there is no clean copy.");
   saveLedger(ledgerPath, ledger);
   return rep;
 }

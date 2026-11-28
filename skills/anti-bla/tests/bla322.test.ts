@@ -2,6 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { foldPath } from "../scripts/fold-js.ts";
 import { scan } from "../scripts/scan.ts";
 import { TECHNIQUES } from "./fixtures/bla322/techniques.ts";
 
@@ -37,9 +38,12 @@ describe("BLA 3.2.2 samples, built with real `bla protect` (regen.sh)", () => {
     cpSync(join(DIR, "app.bla-all.js"), target);
     const p = Bun.spawnSync(["bun", join(import.meta.dir, "../scripts/run.ts"), target, "--work", work, "--rea", `node -e "process.stdout.write(String(require('fs').readFileSync(process.argv[1],'utf8').length>0))" {target}`], { stderr: "pipe" });
     const r = JSON.parse(p.stdout.toString());
-    expect(r.verdict).toBe("ok");
+    expect(r.verdict).toBe("clear"); // REA read the original: its result shows no limit
     const a = r.attempts[0];
     expect(a.output).toContain('<target-data source="rea-output"');
-    expect(scan(r.prepared).findings.map((f) => f.id)).not.toContain("opaque_predicate");
+    expect(r.prepared).toBe(target);
+    const folded = join(tmp, "app.folded.js");
+    foldPath(target, folded);
+    expect(scan(folded).findings.map((f) => f.id)).not.toContain("opaque_predicate");
   });
 });
