@@ -1,0 +1,29 @@
+error: JavaScript application analysis failed
+code: truncated
+category: truncated
+message: "ASAR header/index admission is limited to 16 MiB / 16777216 bytes. On MCP, call update_analysis_settings with setting asar.max_header_bytes, action set, and a value in bytes up to 256 MiB / 268435456 bytes (default 16 MiB / 16777216 bytes), then retry the original request. It applies to the next operation without restarting REA. For CLI or future REA processes, set REA_ASAR_MAX_HEADER_BYTES in the launch environment. Selecting fewer sources or narrowing an internal path does not bypass header admission, because the archive index is read before any member can be selected. Raising max_heap_mb or available host memory does not raise it. Alternatively, analyze an extracted application directory, which does not admit an ASAR header. Repeating the unchanged request fails the same way."
+retryable: false
+remediation:
+  action: "ASAR header/index admission is limited to 16 MiB / 16777216 bytes. On MCP, call update_analysis_settings with setting asar.max_header_bytes, action set, and a value in bytes up to 256 MiB / 268435456 bytes (default 16 MiB / 16777216 bytes), then retry the original request. It applies to the next operation without restarting REA. For CLI or future REA processes, set REA_ASAR_MAX_HEADER_BYTES in the launch environment. Selecting fewer sources or narrowing an internal path does not bypass header admission, because the archive index is read before any member can be selected. Raising max_heap_mb or available host memory does not raise it. Alternatively, analyze an extracted application directory, which does not admit an ASAR header. Repeating the unchanged request fails the same way."
+details:
+  operation: analyze_javascript_application
+  reason: limit
+  truncated: true
+  detail: "ASAR header/index admission is limited to 16 MiB / 16777216 bytes. On MCP, call update_analysis_settings with setting asar.max_header_bytes, action set, and a value in bytes up to 256 MiB / 268435456 bytes (default 16 MiB / 16777216 bytes), then retry the original request. It applies to the next operation without restarting REA. For CLI or future REA processes, set REA_ASAR_MAX_HEADER_BYTES in the launch environment. Selecting fewer sources or narrowing an internal path does not bypass header admission, because the archive index is read before any member can be selected. Raising max_heap_mb or available host memory does not raise it. Alternatively, analyze an extracted application directory, which does not admit an ASAR header. Repeating the unchanged request fails the same way."
+  admission: asar-header
+  maximum_header_bytes: 16777216
+  maximum_header_bytes_source: default
+  setting: REA_ASAR_MAX_HEADER_BYTES
+  limit:
+    setting: asar.max_header_bytes
+    effective_value: 16777216
+    source: default
+    unit: bytes
+    minimum: 1
+    maximum: 268435456
+    applies_at: next_operation
+    agent_editable: true
+    scope: rea-runtime
+    update_mode: runtime
+    pending_restart: false
+    required_value: 17769592

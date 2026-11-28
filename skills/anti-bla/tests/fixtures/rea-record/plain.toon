@@ -1,0 +1,2931 @@
+evidence_id: ev_cb23d6e3992acc44bdc0d1855c1e286880de859cc2543846f74c85032c069a8c
+evidence_format: 2
+subject:
+  identity:
+    kind: file
+    sha256: f4206c8ac51e420cbb03a19fc1dcebafaa3187dfae6e906d822083475769b932
+    selection: null
+    format: directory
+    architecture: null
+  name: plain
+  local_path: /fx/plain
+provider:
+  id: rea-javascript-application
+  name: REA JavaScript application analyzer
+  version: "1"
+analysis_profile: null
+predicate_type: rea.javascript-application-analysis
+operation: analyze_javascript_application
+parameters:
+  input_path: /fx/plain
+  format: auto
+  integrity_policy: fail
+raw_result: null
+normalized_result:
+  input_path: /fx/plain
+  format: directory
+  root_artifact_sha256: f4206c8ac51e420cbb03a19fc1dcebafaa3187dfae6e906d822083475769b932
+  inventory_manifest_id: agm_ba63fe69f7b446082971524228bb8e55dffbb77bcc7b4106c33a5feb47ffe06c
+  inventory_graph_sha256: 763e0f94611085af6402596e621d9b738e82d81a5acd0f643ef8b74fb3a2f618
+  integrity_contradictions: []
+  graph:
+    schema: JavaScriptApplicationGraph
+    root_node_ids[1]: jag_node_11a7441a00b0b774751b9b3a57563d60d71312256069fa23e04dcb32d982c706
+    nodes[7]:
+      - node_id: jag_node_03ecb529f80a8577163b924d3b5e8cb93b529e0af6f10628c496e69f595c0bed
+        kind: artifact
+        identity:
+          strategy: content-digest
+          stability: global-exact
+          sha256: f4206c8ac51e420cbb03a19fc1dcebafaa3187dfae6e906d822083475769b932
+        observations[1]:
+          - label: artifact root
+            source_map_reference: null
+            properties:
+              format: directory
+              bytes: 0
+              inventory_manifest_id: agm_ba63fe69f7b446082971524228bb8e55dffbb77bcc7b4106c33a5feb47ffe06c
+              inventory_graph_sha256: 763e0f94611085af6402596e621d9b738e82d81a5acd0f643ef8b74fb3a2f618
+              inventory_artifact_id: art_c0967966883c6de84c525109d5f49dee4adde6b439ceec1c89aa8f250457f915
+            evidence:
+              authority: artifact-bytes
+              state: observed
+              confidence: exact
+              artifact:
+                available: true
+                artifact_id: art_f4206c8ac51e420cbb03a19fc1dcebafaa3187dfae6e906d822083475769b932
+                sha256: f4206c8ac51e420cbb03a19fc1dcebafaa3187dfae6e906d822083475769b932
+              location:
+                available: true
+                value:
+                  kind: artifact-path
+                  path: artifact-root
+              extractor:
+                name: rea-javascript-artifact-reconstruction
+                version: "1"
+                operation: inventory-root
+                executable_sha256: null
+              coverage:
+                status: complete
+                truncated: false
+                omitted_count: 0
+                limits: []
+              limitations[1]: artifact-root is a path-independent alias; the application result retains the canonical local input path.
+              evidence_ids: []
+            observation_id: jag_observation_b77de11ad2bd5fbdc017629aa090f6dc7dae395afc7e053e8d30b7db0041c07c
+            identifier_strategy:
+              strategy: semantic-content-sha256
+              stability: observation-exact
+      - node_id: jag_node_11a7441a00b0b774751b9b3a57563d60d71312256069fa23e04dcb32d982c706
+        kind: package
+        identity:
+          strategy: artifact-local-key
+          stability: artifact-version
+          artifact_sha256: 49362468c0ceb194330c886c963e99635973c159663c38313a43ed0da6b557dd
+          namespace: package-json
+          key: package.json
+        observations[1]:
+          - label: tiny
+            source_map_reference: null
+            properties:
+              path: package.json
+              name: tiny
+              version: 1.0.0
+              main: index.js
+              main_status: declared
+              renderer_declarations:
+              parse_status: included
+            evidence:
+              authority: artifact-bytes
+              state: observed
+              confidence: exact
+              artifact:
+                available: true
+                artifact_id: art_49362468c0ceb194330c886c963e99635973c159663c38313a43ed0da6b557dd
+                sha256: 49362468c0ceb194330c886c963e99635973c159663c38313a43ed0da6b557dd
+              location:
+                available: true
+                value:
+                  kind: artifact-path
+                  path: package.json
+              extractor:
+                name: rea-javascript-artifact-reconstruction
+                version: "1"
+                operation: parse-package-json
+                executable_sha256: null
+              coverage:
+                status: complete
+                truncated: false
+                omitted_count: 0
+                limits: []
+              limitations: []
+              evidence_ids: []
+            observation_id: jag_observation_3b6ffb0867eaf3ecadf71072014f9882c0a3e23115b3bbafa533bf5621b5eb6d
+            identifier_strategy:
+              strategy: semantic-content-sha256
+              stability: observation-exact
+      - node_id: jag_node_6a7fd386fbd8ff1710742193c3a076d1237f70c9e17d57dd066cd2b09fd98d36
+        kind: javascript-module
+        identity:
+          strategy: artifact-local-key
+          stability: artifact-version
+          artifact_sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          namespace: source-module
+          key: "f4206c8ac51e420cbb03a19fc1dcebafaa3187dfae6e906d822083475769b932:index.js"
+        observations[1]:
+          - label: index.js
+            source_map_reference: null
+            properties:
+              semantic_role: source-module
+              file_occurrence:
+                container_sha256: f4206c8ac51e420cbb03a19fc1dcebafaa3187dfae6e906d822083475769b932
+                path: index.js
+                sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+              source_sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+              path: index.js
+              logical_module_key: index.js
+              module_format: commonjs
+              import_relationships: 0
+              type_relationships: 0
+              export_relationships: 1
+              export_names[1]: default
+              type_export_names: []
+              omitted_export_names: 0
+            evidence:
+              authority: ast-static-analysis
+              state: observed
+              confidence: exact
+              artifact:
+                available: true
+                artifact_id: art_1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+                sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+              location:
+                available: true
+                value:
+                  start:
+                    line: 1
+                    column: 0
+                  end:
+                    line: 8
+                    column: 0
+                  kind: source-range
+                  source: index.js
+              extractor:
+                name: rea-javascript-artifact-reconstruction
+                version: "1"
+                operation: recover-source-module
+                executable_sha256: null
+              coverage:
+                status: complete
+                truncated: false
+                omitted_count: 0
+                limits: []
+              limitations[5]: Cross-function mutation and dynamic property resolution remain unknown.,"Local call, argument, return, and closure relations are static candidates and do not prove runtime invocation.","Promise ownership covers explicit unshadowed Promise construction, static factories, aggregation, chaining, and await syntax only.",Return sites include only direct callable returns; nested callable returns remain separate.,Values and aliases were recovered from inert syntax only; no JavaScript was executed.
+              evidence_ids: []
+            observation_id: jag_observation_64909d01a898bac1f6e13b3730028645b347eb654be2ac34a765a3bd55eecaa4
+            identifier_strategy:
+              strategy: semantic-content-sha256
+              stability: observation-exact
+      - node_id: jag_node_b973b534d468a56cb10ebfcf84222cde40cf87d098bd5ee82e44aede1d5675e5
+        kind: javascript-asset
+        identity:
+          strategy: content-digest
+          stability: global-exact
+          sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+        observations[1]:
+          - label: index.js
+            source_map_reference: null
+            properties:
+              file_occurrence:
+                container_sha256: f4206c8ac51e420cbb03a19fc1dcebafaa3187dfae6e906d822083475769b932
+                path: index.js
+                sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+              path: index.js
+              bytes: 172
+              inventory_artifact_id: art_b4449808d6be7748b4bfd4243f0e56c596b959015b555f0f30eb4191fc57c59b
+              unpacked: false
+              file_kind: javascript
+              text_status: included
+              parse_status: complete
+              analysis_coverage:
+                syntax:
+                  status: complete
+                  error_count: 0
+                semantics:
+                  unknown_findings: 0
+                  uncertainty: []
+                examination:
+                  status: complete
+                  semantic_resource_limits: []
+                  electron_call_paths_limited: false
+                applicability:
+                  electron: unknown
+              json_parse_status: null
+              json_top_level_keys: []
+              omitted_json_top_level_keys: 0
+              vendor_markers: []
+            evidence:
+              authority: artifact-bytes
+              state: observed
+              confidence: exact
+              artifact:
+                available: true
+                artifact_id: art_1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+                sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+              location:
+                available: true
+                value:
+                  kind: artifact-path
+                  path: index.js
+              extractor:
+                name: rea-javascript-artifact-reconstruction
+                version: "1"
+                operation: inventory-relevant-file
+                executable_sha256: null
+              coverage:
+                status: complete
+                truncated: false
+                omitted_count: 0
+                limits: []
+              limitations: []
+              evidence_ids: []
+            observation_id: jag_observation_e1e35869cc6cfeee440bbecc7a42e341f12c097b1e46480cabbce925c4665907
+            identifier_strategy:
+              strategy: semantic-content-sha256
+              stability: observation-exact
+      - node_id: jag_node_d35417f737526b2b372a09366bfee72bd8d1af77435c539db94b6cfe0b55b3e2
+        kind: electron-main
+        identity:
+          strategy: artifact-local-key
+          stability: artifact-version
+          artifact_sha256: 49362468c0ceb194330c886c963e99635973c159663c38313a43ed0da6b557dd
+          namespace: electron-role
+          key: "electron-main:package-entrypoint:index.js"
+        observations[1]:
+          - label: index.js
+            source_map_reference: null
+            properties:
+              declared_path: index.js
+              resolution_context: package-entrypoint
+              resolved_path: index.js
+              resolution_status: resolved
+              limitations: []
+              mechanism: "package.json:main"
+            evidence:
+              authority: static-relationship-inference
+              state: inferred
+              confidence: high
+              artifact:
+                available: true
+                artifact_id: art_49362468c0ceb194330c886c963e99635973c159663c38313a43ed0da6b557dd
+                sha256: 49362468c0ceb194330c886c963e99635973c159663c38313a43ed0da6b557dd
+              location:
+                available: true
+                value:
+                  kind: artifact-path
+                  path: package.json
+              extractor:
+                name: rea-javascript-artifact-reconstruction
+                version: "1"
+                operation: discover-electron-entrypoint
+                executable_sha256: null
+              coverage:
+                status: complete
+                truncated: false
+                omitted_count: 0
+                limits: []
+              limitations[1]: Static syntax does not prove that this relationship executes at runtime.
+              evidence_ids: []
+            observation_id: jag_observation_2a7964d296597ae45f694ad31fd88fa4754a904877ba31c82df911c8cf35690a
+            identifier_strategy:
+              strategy: semantic-content-sha256
+              stability: observation-exact
+      - node_id: jag_node_ea5deaeff98214747dba550400751651e61e9299c43dde8a6c6176dab20ccdf7
+        kind: artifact
+        identity:
+          strategy: content-digest
+          stability: global-exact
+          sha256: 49362468c0ceb194330c886c963e99635973c159663c38313a43ed0da6b557dd
+        observations[1]:
+          - label: package.json
+            source_map_reference: null
+            properties:
+              file_occurrence:
+                container_sha256: f4206c8ac51e420cbb03a19fc1dcebafaa3187dfae6e906d822083475769b932
+                path: package.json
+                sha256: 49362468c0ceb194330c886c963e99635973c159663c38313a43ed0da6b557dd
+              path: package.json
+              bytes: 52
+              inventory_artifact_id: art_1916bebb4e423407bedec6f3b4588897b2bd86d3113ab58aca817ec42bc0836b
+              unpacked: false
+              file_kind: package-json
+              text_status: included
+              parse_status: null
+              json_parse_status: null
+              package_parse_status: included
+              json_top_level_keys: []
+              omitted_json_top_level_keys: null
+              vendor_markers: []
+            evidence:
+              authority: artifact-bytes
+              state: observed
+              confidence: exact
+              artifact:
+                available: true
+                artifact_id: art_49362468c0ceb194330c886c963e99635973c159663c38313a43ed0da6b557dd
+                sha256: 49362468c0ceb194330c886c963e99635973c159663c38313a43ed0da6b557dd
+              location:
+                available: true
+                value:
+                  kind: artifact-path
+                  path: package.json
+              extractor:
+                name: rea-javascript-artifact-reconstruction
+                version: "1"
+                operation: inventory-relevant-file
+                executable_sha256: null
+              coverage:
+                status: complete
+                truncated: false
+                omitted_count: 0
+                limits: []
+              limitations: []
+              evidence_ids: []
+            observation_id: jag_observation_a21c5b32e65330bd2c199ca4d6aa9b573c05b5904e7daa8e3a09202dbf4df4b5
+            identifier_strategy:
+              strategy: semantic-content-sha256
+              stability: observation-exact
+      - node_id: jag_node_ebb3321a35009ddcee9a7049c6b7bd6bbfbd97be6d6e59e7dda08017e481fb24
+        kind: javascript-module
+        identity:
+          strategy: artifact-local-key
+          stability: artifact-version
+          artifact_sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          namespace: module-export
+          key: "[\"f4206c8ac51e420cbb03a19fc1dcebafaa3187dfae6e906d822083475769b932\",\"index.js\",\"default\"]"
+        observations[1]:
+          - label: "index.js:default"
+            source_map_reference: null
+            properties:
+              semantic_role: export-binding
+              file_occurrence:
+                container_sha256: f4206c8ac51e420cbb03a19fc1dcebafaa3187dfae6e906d822083475769b932
+                path: index.js
+                sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+              module_path: index.js
+              relationship_kind: commonjs-export
+              exported_name: default
+              local_name: null
+              imported_name: null
+              declared_specifier: null
+            evidence:
+              authority: ast-static-analysis
+              state: observed
+              confidence: exact
+              artifact:
+                available: true
+                artifact_id: art_1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+                sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+              location:
+                available: true
+                value:
+                  start:
+                    line: 7
+                    column: 0
+                  end:
+                    line: 7
+                    column: 26
+                  kind: source-range
+                  source: index.js
+              extractor:
+                name: rea-javascript-artifact-reconstruction
+                version: "1"
+                operation: recover-module-export
+                executable_sha256: null
+              coverage:
+                status: complete
+                truncated: false
+                omitted_count: 0
+                limits: []
+              limitations[5]: Cross-function mutation and dynamic property resolution remain unknown.,"Local call, argument, return, and closure relations are static candidates and do not prove runtime invocation.","Promise ownership covers explicit unshadowed Promise construction, static factories, aggregation, chaining, and await syntax only.",Return sites include only direct callable returns; nested callable returns remain separate.,Values and aliases were recovered from inert syntax only; no JavaScript was executed.
+              evidence_ids: []
+            observation_id: jag_observation_f2ea8b2cd674bf6f102c67b76297489b9f2dd6c92583657e04632bb41e9e0071
+            identifier_strategy:
+              strategy: semantic-content-sha256
+              stability: observation-exact
+    edges[7]:
+      - source_node_id: jag_node_11a7441a00b0b774751b9b3a57563d60d71312256069fa23e04dcb32d982c706
+        target_node_id: jag_node_d35417f737526b2b372a09366bfee72bd8d1af77435c539db94b6cfe0b55b3e2
+        relation: loads
+        properties:
+          source_field: main
+          declared_path: index.js
+          resolution_context: package-entrypoint
+          resolved_path: index.js
+          resolution_status: resolved
+          limitations: []
+        evidence:
+          authority: static-relationship-inference
+          state: inferred
+          confidence: high
+          artifact:
+            available: true
+            artifact_id: art_49362468c0ceb194330c886c963e99635973c159663c38313a43ed0da6b557dd
+            sha256: 49362468c0ceb194330c886c963e99635973c159663c38313a43ed0da6b557dd
+          location:
+            available: true
+            value:
+              kind: artifact-path
+              path: package.json
+          extractor:
+            name: rea-javascript-artifact-reconstruction
+            version: "1"
+            operation: discover-package-entrypoint
+            executable_sha256: null
+          coverage:
+            status: complete
+            truncated: false
+            omitted_count: 0
+            limits: []
+          limitations[1]: Static syntax does not prove that this relationship executes at runtime.
+          evidence_ids: []
+        edge_id: jag_edge_2ab9e9bf775e94b631f41e4df59ca0dfa37c7cee1a64f6bd73f819badc29b336
+        identifier_strategy:
+          strategy: semantic-content-sha256
+          stability: relationship-exact
+      - source_node_id: jag_node_6a7fd386fbd8ff1710742193c3a076d1237f70c9e17d57dd066cd2b09fd98d36
+        target_node_id: jag_node_ebb3321a35009ddcee9a7049c6b7bd6bbfbd97be6d6e59e7dda08017e481fb24
+        relation: exposes
+        properties:
+          module_link_kind: commonjs-export
+          specifier: null
+          imported_name: null
+          imported_path: []
+          local_name: null
+          exported_name: default
+          resolved_path: null
+          resolution_status: null
+          target_file_kind: null
+          target_json_status: null
+        evidence:
+          authority: static-relationship-inference
+          state: inferred
+          confidence: high
+          artifact:
+            available: true
+            artifact_id: art_1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+            sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          location:
+            available: true
+            value:
+              start:
+                line: 7
+                column: 0
+              end:
+                line: 7
+                column: 26
+              kind: source-range
+              source: index.js
+          extractor:
+            name: rea-javascript-artifact-reconstruction
+            version: "1"
+            operation: expose-module-export
+            executable_sha256: null
+          coverage:
+            status: complete
+            truncated: false
+            omitted_count: 0
+            limits: []
+          limitations[6]: Cross-function mutation and dynamic property resolution remain unknown.,"Local call, argument, return, and closure relations are static candidates and do not prove runtime invocation.","Promise ownership covers explicit unshadowed Promise construction, static factories, aggregation, chaining, and await syntax only.",Return sites include only direct callable returns; nested callable returns remain separate.,Static syntax does not prove that this relationship executes at runtime.,Values and aliases were recovered from inert syntax only; no JavaScript was executed.
+          evidence_ids: []
+        edge_id: jag_edge_3c4df40cca17535cb1b2415c4869fd081d609876b9230d36ee919996df4ff691
+        identifier_strategy:
+          strategy: semantic-content-sha256
+          stability: relationship-exact
+      - source_node_id: jag_node_03ecb529f80a8577163b924d3b5e8cb93b529e0af6f10628c496e69f595c0bed
+        target_node_id: jag_node_b973b534d468a56cb10ebfcf84222cde40cf87d098bd5ee82e44aede1d5675e5
+        relation: contains
+        properties:
+          path: index.js
+        evidence:
+          authority: artifact-bytes
+          state: observed
+          confidence: exact
+          artifact:
+            available: true
+            artifact_id: art_1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+            sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          location:
+            available: true
+            value:
+              kind: artifact-path
+              path: index.js
+          extractor:
+            name: rea-javascript-artifact-reconstruction
+            version: "1"
+            operation: inventory-file
+            executable_sha256: null
+          coverage:
+            status: complete
+            truncated: false
+            omitted_count: 0
+            limits: []
+          limitations: []
+          evidence_ids: []
+        edge_id: jag_edge_741895f39ef28dc2a5f295de2063ac6e4101a6e6763b9efc0182de266c475614
+        identifier_strategy:
+          strategy: semantic-content-sha256
+          stability: relationship-exact
+      - source_node_id: jag_node_b973b534d468a56cb10ebfcf84222cde40cf87d098bd5ee82e44aede1d5675e5
+        target_node_id: jag_node_6a7fd386fbd8ff1710742193c3a076d1237f70c9e17d57dd066cd2b09fd98d36
+        relation: contains
+        properties:
+          logical_module_key: index.js
+        evidence:
+          authority: ast-static-analysis
+          state: observed
+          confidence: exact
+          artifact:
+            available: true
+            artifact_id: art_1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+            sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          location:
+            available: true
+            value:
+              start:
+                line: 1
+                column: 0
+              end:
+                line: 8
+                column: 0
+              kind: source-range
+              source: index.js
+          extractor:
+            name: rea-javascript-artifact-reconstruction
+            version: "1"
+            operation: map-bundler-structure
+            executable_sha256: null
+          coverage:
+            status: complete
+            truncated: false
+            omitted_count: 0
+            limits: []
+          limitations: []
+          evidence_ids: []
+        edge_id: jag_edge_8b6309c248af6bcc877f07603f66d71671369e073c0ef056116cabbba9d1b9dd
+        identifier_strategy:
+          strategy: semantic-content-sha256
+          stability: relationship-exact
+      - source_node_id: jag_node_d35417f737526b2b372a09366bfee72bd8d1af77435c539db94b6cfe0b55b3e2
+        target_node_id: jag_node_b973b534d468a56cb10ebfcf84222cde40cf87d098bd5ee82e44aede1d5675e5
+        relation: maps_to
+        properties:
+          declared_path: index.js
+          resolution_context: package-entrypoint
+          resolved_path: index.js
+          resolution_status: resolved
+        evidence:
+          authority: static-relationship-inference
+          state: inferred
+          confidence: high
+          artifact:
+            available: true
+            artifact_id: art_49362468c0ceb194330c886c963e99635973c159663c38313a43ed0da6b557dd
+            sha256: 49362468c0ceb194330c886c963e99635973c159663c38313a43ed0da6b557dd
+          location:
+            available: true
+            value:
+              kind: artifact-path
+              path: package.json
+          extractor:
+            name: rea-javascript-artifact-reconstruction
+            version: "1"
+            operation: resolve-electron-entrypoint
+            executable_sha256: null
+          coverage:
+            status: complete
+            truncated: false
+            omitted_count: 0
+            limits: []
+          limitations[1]: Static syntax does not prove that this relationship executes at runtime.
+          evidence_ids: []
+        edge_id: jag_edge_f4183436c44d1d0aecde1ffe264b4df0c5927b6659f0dd9f78c6f212de79dfa2
+        identifier_strategy:
+          strategy: semantic-content-sha256
+          stability: relationship-exact
+      - source_node_id: jag_node_11a7441a00b0b774751b9b3a57563d60d71312256069fa23e04dcb32d982c706
+        target_node_id: jag_node_03ecb529f80a8577163b924d3b5e8cb93b529e0af6f10628c496e69f595c0bed
+        relation: contains
+        properties:
+          basis: package-metadata-within-artifact
+        evidence:
+          authority: static-relationship-inference
+          state: inferred
+          confidence: high
+          artifact:
+            available: true
+            artifact_id: art_49362468c0ceb194330c886c963e99635973c159663c38313a43ed0da6b557dd
+            sha256: 49362468c0ceb194330c886c963e99635973c159663c38313a43ed0da6b557dd
+          location:
+            available: true
+            value:
+              kind: artifact-path
+              path: package.json
+          extractor:
+            name: rea-javascript-artifact-reconstruction
+            version: "1"
+            operation: associate-package-artifact
+            executable_sha256: null
+          coverage:
+            status: complete
+            truncated: false
+            omitted_count: 0
+            limits: []
+          limitations[1]: Static syntax does not prove that this relationship executes at runtime.
+          evidence_ids: []
+        edge_id: jag_edge_f674a8f225b02e19705f8c722dff167e788fbd75fd01a9242b88c6f0b629a185
+        identifier_strategy:
+          strategy: semantic-content-sha256
+          stability: relationship-exact
+      - source_node_id: jag_node_03ecb529f80a8577163b924d3b5e8cb93b529e0af6f10628c496e69f595c0bed
+        target_node_id: jag_node_ea5deaeff98214747dba550400751651e61e9299c43dde8a6c6176dab20ccdf7
+        relation: contains
+        properties:
+          path: package.json
+        evidence:
+          authority: artifact-bytes
+          state: observed
+          confidence: exact
+          artifact:
+            available: true
+            artifact_id: art_49362468c0ceb194330c886c963e99635973c159663c38313a43ed0da6b557dd
+            sha256: 49362468c0ceb194330c886c963e99635973c159663c38313a43ed0da6b557dd
+          location:
+            available: true
+            value:
+              kind: artifact-path
+              path: package.json
+          extractor:
+            name: rea-javascript-artifact-reconstruction
+            version: "1"
+            operation: inventory-file
+            executable_sha256: null
+          coverage:
+            status: complete
+            truncated: false
+            omitted_count: 0
+            limits: []
+          limitations: []
+          evidence_ids: []
+        edge_id: jag_edge_fa5e5387cc549833ae18c735e272884d1b203ea0a382fbae1dbc47f2fc76669a
+        identifier_strategy:
+          strategy: semantic-content-sha256
+          stability: relationship-exact
+    coverage:
+      status: complete
+      truncated: false
+      omitted_count: 0
+      limits: []
+    limitations[5]: CommonJS and ESM binding relationships were recovered from inert syntax and resolved only within the inventoried artifact container.,JavaScript and HTML were parsed as inert text; bundle bootstrap code was never executed.,"Static imports, entrypoints, workers, endpoints, and storage relationships do not prove runtime execution.",Static paths and relationships may remain unresolved when expressions are dynamic or obfuscated.,Webpack/Rspack factories were recovered from AST literals; REA did not invoke push handlers or bundle bootstrap code.
+    graph_id: jag_bb98319d7514065003a282f8932483202ec4c054b1b7fe46d8f5af83574e3ffd
+  summary:
+    browser_windows: 0
+    explicit_web_preferences: 0
+    preload_entrypoints: 0
+    context_bridge_apis: 0
+    exposed_api_members: 0
+    ipc:
+      operations: 0
+      literal_channels: 0
+      dynamic_channel_operations: 0
+      renderer_transmissions: 0
+      renderer_listeners: 0
+      main_handlers: 0
+      paired_renderer_transmissions: 0
+      ambiguous_renderer_transmissions: 0
+      unpaired_literal_renderer_transmissions: 0
+    sender_validation_observations: 0
+    utility_processes: 0
+    resolved_utility_entrypoints: 0
+    native_addon_bindings: 0
+    resolved_native_addon_bindings: 0
+    protocol_registrations: 0
+    v8_cached_data_compilations: 0
+  statistics:
+    relevant_files: 2
+    nested_asar_containers: 0
+    text_bytes_read: 224
+    invalid_utf8_files: 0
+    parsed_javascript_files: 1
+    skipped_javascript_files: 0
+    visited_ast_nodes: 46
+    findings: 1
+    modules: 0
+    parse_failures: 0
+  limitations[5]: CommonJS and ESM binding relationships were recovered from inert syntax and resolved only within the inventoried artifact container.,JavaScript and HTML were parsed as inert text; bundle bootstrap code was never executed.,"Static imports, entrypoints, workers, endpoints, and storage relationships do not prove runtime execution.",Static paths and relationships may remain unresolved when expressions are dynamic or obfuscated.,Webpack/Rspack factories were recovered from AST literals; REA did not invoke push handlers or bundle bootstrap code.
+  semantic_graph:
+    schema: JavaScriptSemanticRelationGraph
+    root_artifact_sha256: f4206c8ac51e420cbb03a19fc1dcebafaa3187dfae6e906d822083475769b932
+    application_graph_id: jag_bb98319d7514065003a282f8932483202ec4c054b1b7fe46d8f5af83574e3ffd
+    root_node_ids[1]: jsrg_node_6e0a5cec7c52c0526a6112f9185cd92453205038ae1085093a5f704ab896aeaf
+    evidence_contexts[7]:
+      - authority: unknown
+        state: unknown
+        confidence: unknown
+        artifact:
+          available: true
+          artifact_id: art_1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+        extractor:
+          name: rea-javascript-semantic-analysis
+          version: "1"
+          operation: analyze_javascript_application
+          executable_sha256: null
+        coverage:
+          status: complete
+          truncated: false
+          omitted_count: 0
+          limits: []
+        limitations[1]: Unsupported FunctionDeclaration value.
+        evidence_ids: []
+        context_id: jsrg_evidence_585e940de5b13fc457e2df41072ad38078ade9ac6581f4f1276c80d150545252
+      - authority: unknown
+        state: unknown
+        confidence: unknown
+        artifact:
+          available: true
+          artifact_id: art_1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+        extractor:
+          name: rea-javascript-semantic-analysis
+          version: "1"
+          operation: analyze_javascript_application
+          executable_sha256: null
+        coverage:
+          status: complete
+          truncated: false
+          omitted_count: 0
+          limits: []
+        limitations[1]: Binding it may remain uninitialized.
+        evidence_ids: []
+        context_id: jsrg_evidence_c475be3e578917aec4bbf29f769a343f776ad0b514ee7217ccc330ad5f3b39e1
+      - authority: unknown
+        state: unknown
+        confidence: unknown
+        artifact:
+          available: true
+          artifact_id: art_1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+        extractor:
+          name: rea-javascript-semantic-analysis
+          version: "1"
+          operation: analyze_javascript_application
+          executable_sha256: null
+        coverage:
+          status: complete
+          truncated: false
+          omitted_count: 0
+          limits: []
+        limitations[1]: Binding sum has a compound or update write.
+        evidence_ids: []
+        context_id: jsrg_evidence_c72b8679235a92f257361d5f5ab768c763a0e65f14e0e15df150635e09aeacfb
+      - authority: unknown
+        state: unknown
+        confidence: unknown
+        artifact:
+          available: true
+          artifact_id: art_1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+        extractor:
+          name: rea-javascript-semantic-analysis
+          version: "1"
+          operation: analyze_javascript_application
+          executable_sha256: null
+        coverage:
+          status: complete
+          truncated: false
+          omitted_count: 0
+          limits: []
+        limitations[1]: Binding items has no constant initializer.
+        evidence_ids: []
+        context_id: jsrg_evidence_d38fa259687b77a8af7127beaf028441c37c4fdd5a8b7ccf799941c80a64807f
+      - authority: ast-static-analysis
+        state: observed
+        confidence: exact
+        artifact:
+          available: true
+          artifact_id: art_1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+        extractor:
+          name: rea-javascript-semantic-analysis
+          version: "1"
+          operation: analyze_javascript_application
+          executable_sha256: null
+        coverage:
+          status: complete
+          truncated: false
+          omitted_count: 0
+          limits: []
+        limitations: []
+        evidence_ids: []
+        context_id: jsrg_evidence_d4e605d21e72b50f5cb62f701f9c60e13538622790c6b3d89a701eb7f0ee0ffb
+      - authority: unknown
+        state: unknown
+        confidence: unknown
+        artifact:
+          available: true
+          artifact_id: art_1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+        extractor:
+          name: rea-javascript-semantic-analysis
+          version: "1"
+          operation: analyze_javascript_application
+          executable_sha256: null
+        coverage:
+          status: complete
+          truncated: false
+          omitted_count: 0
+          limits: []
+        limitations[1]: Dynamic syntax prevents an exact static relationship.
+        evidence_ids: []
+        context_id: jsrg_evidence_def9982da0a4a245e10440c160adfb1131bd7ce00291cbc688bf073ac3e975b9
+      - authority: static-relationship-inference
+        state: inferred
+        confidence: high
+        artifact:
+          available: true
+          artifact_id: art_1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+        extractor:
+          name: rea-javascript-semantic-analysis
+          version: "1"
+          operation: analyze_javascript_application
+          executable_sha256: null
+        coverage:
+          status: complete
+          truncated: false
+          omitted_count: 0
+          limits: []
+        limitations[1]: This relationship is a conservative static candidate; it does not prove runtime execution or causal flow.
+        evidence_ids: []
+        context_id: jsrg_evidence_f7ddc0770b0101b3d075fc2402124ba57c05f1559311479fa7b2ae76154b844c
+    nodes[35]:
+      - kind: expression
+        identity:
+          artifact_sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          module_path: index.js
+          source_range:
+            start:
+              line: 4
+              column: 26
+            end:
+              line: 4
+              column: 29
+          role_key: "reference:2:write:sum"
+        function_node_id: jsrg_node_a28f357e505432569e26cb47646e1e79339009a3dd6d49a3978ed68ee361cc0f
+        application_node_ids: []
+        label: sum
+        properties:
+        evidence:
+          context_id: jsrg_evidence_d4e605d21e72b50f5cb62f701f9c60e13538622790c6b3d89a701eb7f0ee0ffb
+          location:
+            available: true
+            value:
+              start:
+                line: 4
+                column: 26
+              end:
+                line: 4
+                column: 29
+              kind: source-range
+              source: index.js
+        node_id: jsrg_node_10113250a57951224275b9fe6096a87c8f0930dd41b2e7aaef2a6fa1806c01c1
+      - kind: expression
+        identity:
+          artifact_sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          module_path: index.js
+          source_range:
+            start:
+              line: 4
+              column: 33
+            end:
+              line: 4
+              column: 49
+          role_key: "operator:0"
+        function_node_id: jsrg_node_a28f357e505432569e26cb47646e1e79339009a3dd6d49a3978ed68ee361cc0f
+        application_node_ids: []
+        label: *
+        properties:
+          operator: *
+        evidence:
+          context_id: jsrg_evidence_d4e605d21e72b50f5cb62f701f9c60e13538622790c6b3d89a701eb7f0ee0ffb
+          location:
+            available: true
+            value:
+              start:
+                line: 4
+                column: 33
+              end:
+                line: 4
+                column: 49
+              kind: source-range
+              source: index.js
+        node_id: jsrg_node_166eef49d9b2de1c863cfe817e49ffef25c74a61f3fe1b8eba0ae5dfa5f0e241
+      - kind: expression
+        identity:
+          artifact_sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          module_path: index.js
+          source_range:
+            start:
+              line: 4
+              column: 33
+            end:
+              line: 4
+              column: 39
+          role_key: "object:read:86:92"
+        function_node_id: jsrg_node_a28f357e505432569e26cb47646e1e79339009a3dd6d49a3978ed68ee361cc0f
+        application_node_ids: []
+        label: "read:/qty"
+        properties:
+          operation_kind: read
+          property_path[1]: qty
+          property_slot_resolution: resolved
+        evidence:
+          context_id: jsrg_evidence_d4e605d21e72b50f5cb62f701f9c60e13538622790c6b3d89a701eb7f0ee0ffb
+          location:
+            available: true
+            value:
+              start:
+                line: 4
+                column: 33
+              end:
+                line: 4
+                column: 39
+              kind: source-range
+              source: index.js
+        node_id: jsrg_node_210accc8e40f8b88a377015fc7217c711ff0eeb8a1ffec21e61b50d0334da020
+      - kind: expression
+        identity:
+          artifact_sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          module_path: index.js
+          source_range:
+            start:
+              line: 2
+              column: 9
+            end:
+              line: 2
+              column: 14
+          role_key: "definition:scope:program:0:172:binding:total:0"
+        function_node_id: jsrg_node_a28f357e505432569e26cb47646e1e79339009a3dd6d49a3978ed68ee361cc0f
+        application_node_ids: []
+        label: function
+        properties:
+        evidence:
+          context_id: jsrg_evidence_d4e605d21e72b50f5cb62f701f9c60e13538622790c6b3d89a701eb7f0ee0ffb
+          location:
+            available: true
+            value:
+              start:
+                line: 2
+                column: 9
+              end:
+                line: 2
+                column: 14
+              kind: source-range
+              source: index.js
+        node_id: jsrg_node_227b978450b57b313cd9381718898eb4379593ff7e032a96aeecc5f3dde581fb
+      - kind: parameter
+        identity:
+          artifact_sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          module_path: index.js
+          source_range:
+            start:
+              line: 2
+              column: 15
+            end:
+              line: 2
+              column: 20
+          role_key: "binding:scope:function:14:143:binding:items"
+        function_node_id: jsrg_node_a28f357e505432569e26cb47646e1e79339009a3dd6d49a3978ed68ee361cc0f
+        application_node_ids: []
+        label: items
+        properties:
+        evidence:
+          context_id: jsrg_evidence_d4e605d21e72b50f5cb62f701f9c60e13538622790c6b3d89a701eb7f0ee0ffb
+          location:
+            available: true
+            value:
+              start:
+                line: 2
+                column: 15
+              end:
+                line: 2
+                column: 20
+              kind: source-range
+              source: index.js
+        node_id: jsrg_node_22e192b62eef669beabf2d19a2e6b9433449aeeafc15d0cf26b535be4fcc8894
+      - kind: expression
+        identity:
+          artifact_sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          module_path: index.js
+          source_range:
+            start:
+              line: 4
+              column: 19
+            end:
+              line: 4
+              column: 24
+          role_key: "reference:0:read:items"
+        function_node_id: jsrg_node_a28f357e505432569e26cb47646e1e79339009a3dd6d49a3978ed68ee361cc0f
+        application_node_ids: []
+        label: items
+        properties:
+        evidence:
+          context_id: jsrg_evidence_d4e605d21e72b50f5cb62f701f9c60e13538622790c6b3d89a701eb7f0ee0ffb
+          location:
+            available: true
+            value:
+              start:
+                line: 4
+                column: 19
+              end:
+                line: 4
+                column: 24
+              kind: source-range
+              source: index.js
+        node_id: jsrg_node_2998caa7c78a2c08edb38ab79046f74c1e0a3bcd7ace564676fab8052f2ac300
+      - kind: binding
+        identity:
+          artifact_sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          module_path: index.js
+          source_range:
+            start:
+              line: 3
+              column: 6
+            end:
+              line: 3
+              column: 9
+          role_key: "binding:scope:function:14:143:binding:sum"
+        function_node_id: jsrg_node_a28f357e505432569e26cb47646e1e79339009a3dd6d49a3978ed68ee361cc0f
+        application_node_ids: []
+        label: sum
+        properties:
+        evidence:
+          context_id: jsrg_evidence_d4e605d21e72b50f5cb62f701f9c60e13538622790c6b3d89a701eb7f0ee0ffb
+          location:
+            available: true
+            value:
+              start:
+                line: 3
+                column: 6
+              end:
+                line: 3
+                column: 9
+              kind: source-range
+              source: index.js
+        node_id: jsrg_node_29c578183e50be923ef686a0ad2f6046efc388ab7c1d3f368f486c567fc1267a
+      - kind: literal
+        identity:
+          artifact_sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          module_path: index.js
+          source_range:
+            start:
+              line: 5
+              column: 26
+            end:
+              line: 5
+              column: 29
+          role_key: "operator-literal:5:26-5:29:100"
+        function_node_id: jsrg_node_a28f357e505432569e26cb47646e1e79339009a3dd6d49a3978ed68ee361cc0f
+        application_node_ids: []
+        label: operator literal
+        properties:
+          value: 100
+        evidence:
+          context_id: jsrg_evidence_d4e605d21e72b50f5cb62f701f9c60e13538622790c6b3d89a701eb7f0ee0ffb
+          location:
+            available: true
+            value:
+              start:
+                line: 5
+                column: 26
+              end:
+                line: 5
+                column: 29
+              kind: source-range
+              source: index.js
+        node_id: jsrg_node_32272a362552d63ad0a1497757cd60a4b4334ab343a5f9e93f30ebe86c8e5d35
+      - kind: literal
+        identity:
+          artifact_sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          module_path: index.js
+          source_range:
+            start:
+              line: 5
+              column: 33
+            end:
+              line: 5
+              column: 36
+          role_key: "operator-literal:5:33-5:36:100"
+        function_node_id: jsrg_node_a28f357e505432569e26cb47646e1e79339009a3dd6d49a3978ed68ee361cc0f
+        application_node_ids: []
+        label: operator literal
+        properties:
+          value: 100
+        evidence:
+          context_id: jsrg_evidence_d4e605d21e72b50f5cb62f701f9c60e13538622790c6b3d89a701eb7f0ee0ffb
+          location:
+            available: true
+            value:
+              start:
+                line: 5
+                column: 33
+              end:
+                line: 5
+                column: 36
+              kind: source-range
+              source: index.js
+        node_id: jsrg_node_3770929e711b774dac562523e861b67cf89a06a4d5e89065e89804a07c45124e
+      - kind: expression
+        identity:
+          artifact_sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          module_path: index.js
+          source_range:
+            start:
+              line: 7
+              column: 0
+            end:
+              line: 7
+              column: 14
+          role_key: "object:write:144:158"
+        function_node_id: null
+        application_node_ids: []
+        label: "write:/exports"
+        properties:
+          operation_kind: write
+          property_path[1]: exports
+          property_slot_resolution: unresolved
+        evidence:
+          context_id: jsrg_evidence_d4e605d21e72b50f5cb62f701f9c60e13538622790c6b3d89a701eb7f0ee0ffb
+          location:
+            available: true
+            value:
+              start:
+                line: 7
+                column: 0
+              end:
+                line: 7
+                column: 14
+              kind: source-range
+              source: index.js
+        node_id: jsrg_node_3bb13143d3906f92d4ba3d1e6e5bc608f27deef45992f6cad44ad4bc40d507bc
+      - kind: expression
+        identity:
+          artifact_sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          module_path: index.js
+          source_range:
+            start:
+              line: 5
+              column: 20
+            end:
+              line: 5
+              column: 29
+          role_key: "operator:2"
+        function_node_id: jsrg_node_a28f357e505432569e26cb47646e1e79339009a3dd6d49a3978ed68ee361cc0f
+        application_node_ids: []
+        label: *
+        properties:
+          operator: *
+        evidence:
+          context_id: jsrg_evidence_d4e605d21e72b50f5cb62f701f9c60e13538622790c6b3d89a701eb7f0ee0ffb
+          location:
+            available: true
+            value:
+              start:
+                line: 5
+                column: 20
+              end:
+                line: 5
+                column: 29
+              kind: source-range
+              source: index.js
+        node_id: jsrg_node_3ff17c64e3b67e214c0b6fe4ca0db919b197450fc7bafd22d786fb7b09543806
+      - kind: expression
+        identity:
+          artifact_sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          module_path: index.js
+          source_range:
+            start:
+              line: 5
+              column: 9
+            end:
+              line: 5
+              column: 13
+          role_key: "reference:5:read:Math"
+        function_node_id: jsrg_node_a28f357e505432569e26cb47646e1e79339009a3dd6d49a3978ed68ee361cc0f
+        application_node_ids: []
+        label: Math
+        properties:
+        evidence:
+          context_id: jsrg_evidence_d4e605d21e72b50f5cb62f701f9c60e13538622790c6b3d89a701eb7f0ee0ffb
+          location:
+            available: true
+            value:
+              start:
+                line: 5
+                column: 9
+              end:
+                line: 5
+                column: 13
+              kind: source-range
+              source: index.js
+        node_id: jsrg_node_40e8df1e3357d499d130ff1a8bc32622510ebeab5b4b070b00f8447c2d7df1ad
+      - kind: property-slot
+        identity:
+          artifact_sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          module_path: index.js
+          source_range: null
+          role_key: "property:[\"scope:block:55:103:binding:it\",[\"qty\"]]"
+        function_node_id: jsrg_node_a28f357e505432569e26cb47646e1e79339009a3dd6d49a3978ed68ee361cc0f
+        application_node_ids[1]: jag_node_b973b534d468a56cb10ebfcf84222cde40cf87d098bd5ee82e44aede1d5675e5
+        label: qty
+        properties:
+          name: qty
+          property_path[1]: qty
+          property_pointer: /qty
+          object_binding_id: "scope:block:55:103:binding:it"
+          presence: unknown-coverage
+          value_status: unknown
+          value_coverage: null
+        evidence:
+          context_id: jsrg_evidence_d4e605d21e72b50f5cb62f701f9c60e13538622790c6b3d89a701eb7f0ee0ffb
+          location:
+            available: true
+            value:
+              kind: artifact-path
+              path: index.js
+        node_id: jsrg_node_4f2dc1da3f7369ac7fa6d3efb0b43478577a224ae05b464a47ed969e72e3cd2b
+      - kind: binding
+        identity:
+          artifact_sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          module_path: index.js
+          source_range:
+            start:
+              line: 2
+              column: 9
+            end:
+              line: 2
+              column: 14
+          role_key: "binding:scope:program:0:172:binding:total"
+        function_node_id: jsrg_node_a28f357e505432569e26cb47646e1e79339009a3dd6d49a3978ed68ee361cc0f
+        application_node_ids: []
+        label: total
+        properties:
+        evidence:
+          context_id: jsrg_evidence_d4e605d21e72b50f5cb62f701f9c60e13538622790c6b3d89a701eb7f0ee0ffb
+          location:
+            available: true
+            value:
+              start:
+                line: 2
+                column: 9
+              end:
+                line: 2
+                column: 14
+              kind: source-range
+              source: index.js
+        node_id: jsrg_node_5262716bfcd542e3165f6fe89213251f8c015d3f4f59f7e2215e00d2779a810a
+      - kind: return-site
+        identity:
+          artifact_sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          module_path: index.js
+          source_range:
+            start:
+              line: 5
+              column: 2
+            end:
+              line: 5
+              column: 37
+          role_key: "callable:function:14:143:return:5:2:5:37"
+        function_node_id: jsrg_node_a28f357e505432569e26cb47646e1e79339009a3dd6d49a3978ed68ee361cc0f
+        application_node_ids: []
+        label: return
+        properties:
+        evidence:
+          context_id: jsrg_evidence_d4e605d21e72b50f5cb62f701f9c60e13538622790c6b3d89a701eb7f0ee0ffb
+          location:
+            available: true
+            value:
+              start:
+                line: 5
+                column: 2
+              end:
+                line: 5
+                column: 37
+              kind: source-range
+              source: index.js
+        node_id: jsrg_node_6378df4019e04155b565b6bebe90d36e3df18c075bb5af573cf6abbf04a906cc
+      - kind: expression
+        identity:
+          artifact_sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          module_path: index.js
+          source_range:
+            start:
+              line: 4
+              column: 26
+            end:
+              line: 4
+              column: 29
+          role_key: "definition:scope:function:14:143:binding:sum:1"
+        function_node_id: jsrg_node_a28f357e505432569e26cb47646e1e79339009a3dd6d49a3978ed68ee361cc0f
+        application_node_ids: []
+        label: assignment
+        properties:
+        evidence:
+          context_id: jsrg_evidence_d4e605d21e72b50f5cb62f701f9c60e13538622790c6b3d89a701eb7f0ee0ffb
+          location:
+            available: true
+            value:
+              start:
+                line: 4
+                column: 26
+              end:
+                line: 4
+                column: 29
+              kind: source-range
+              source: index.js
+        node_id: jsrg_node_6402d14e866157a029deb529149fab13849bc5536c7f0e94ab69ad47d6570605
+      - kind: expression
+        identity:
+          artifact_sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          module_path: index.js
+          source_range:
+            start:
+              line: 4
+              column: 13
+            end:
+              line: 4
+              column: 15
+          role_key: "definition:scope:block:55:103:binding:it:1"
+        function_node_id: jsrg_node_a28f357e505432569e26cb47646e1e79339009a3dd6d49a3978ed68ee361cc0f
+        application_node_ids: []
+        label: assignment
+        properties:
+        evidence:
+          context_id: jsrg_evidence_d4e605d21e72b50f5cb62f701f9c60e13538622790c6b3d89a701eb7f0ee0ffb
+          location:
+            available: true
+            value:
+              start:
+                line: 4
+                column: 13
+              end:
+                line: 4
+                column: 15
+              kind: source-range
+              source: index.js
+        node_id: jsrg_node_6918cbadbb561f1a09ac8cb30ded5cb26422cf0d144ea08c4e9451fe6d694f2a
+      - kind: module
+        identity:
+          artifact_sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          module_path: index.js
+          source_range: null
+          role_key: module
+        function_node_id: null
+        application_node_ids[1]: jag_node_b973b534d468a56cb10ebfcf84222cde40cf87d098bd5ee82e44aede1d5675e5
+        label: index.js
+        properties:
+        evidence:
+          context_id: jsrg_evidence_d4e605d21e72b50f5cb62f701f9c60e13538622790c6b3d89a701eb7f0ee0ffb
+          location:
+            available: true
+            value:
+              kind: artifact-path
+              path: index.js
+        node_id: jsrg_node_6e0a5cec7c52c0526a6112f9185cd92453205038ae1085093a5f704ab896aeaf
+      - kind: expression
+        identity:
+          artifact_sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          module_path: index.js
+          source_range:
+            start:
+              line: 4
+              column: 33
+            end:
+              line: 4
+              column: 35
+          role_key: "reference:3:read:it"
+        function_node_id: jsrg_node_a28f357e505432569e26cb47646e1e79339009a3dd6d49a3978ed68ee361cc0f
+        application_node_ids: []
+        label: it
+        properties:
+        evidence:
+          context_id: jsrg_evidence_d4e605d21e72b50f5cb62f701f9c60e13538622790c6b3d89a701eb7f0ee0ffb
+          location:
+            available: true
+            value:
+              start:
+                line: 4
+                column: 33
+              end:
+                line: 4
+                column: 35
+              kind: source-range
+              source: index.js
+        node_id: jsrg_node_73ad38e44466b855a189331853212e61af2a36883c468f7dcb3b3cc3d3c50e55
+      - kind: binding
+        identity:
+          artifact_sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          module_path: index.js
+          source_range:
+            start:
+              line: 4
+              column: 13
+            end:
+              line: 4
+              column: 15
+          role_key: "binding:scope:block:55:103:binding:it"
+        function_node_id: jsrg_node_a28f357e505432569e26cb47646e1e79339009a3dd6d49a3978ed68ee361cc0f
+        application_node_ids: []
+        label: it
+        properties:
+        evidence:
+          context_id: jsrg_evidence_d4e605d21e72b50f5cb62f701f9c60e13538622790c6b3d89a701eb7f0ee0ffb
+          location:
+            available: true
+            value:
+              start:
+                line: 4
+                column: 13
+              end:
+                line: 4
+                column: 15
+              kind: source-range
+              source: index.js
+        node_id: jsrg_node_8b4ee07d525171e1e4c134cc9657210b60bcc74e43443b3ea47028c234ea0470
+      - kind: expression
+        identity:
+          artifact_sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          module_path: index.js
+          source_range:
+            start:
+              line: 5
+              column: 9
+            end:
+              line: 5
+              column: 19
+          role_key: "object:read:113:123"
+        function_node_id: jsrg_node_a28f357e505432569e26cb47646e1e79339009a3dd6d49a3978ed68ee361cc0f
+        application_node_ids: []
+        label: "read:/round"
+        properties:
+          operation_kind: read
+          property_path[1]: round
+          property_slot_resolution: unresolved
+        evidence:
+          context_id: jsrg_evidence_d4e605d21e72b50f5cb62f701f9c60e13538622790c6b3d89a701eb7f0ee0ffb
+          location:
+            available: true
+            value:
+              start:
+                line: 5
+                column: 9
+              end:
+                line: 5
+                column: 19
+              kind: source-range
+              source: index.js
+        node_id: jsrg_node_901c6aa8b14426a0d25d4e8073dd0ccd1653f35e462d1e7ee28fcc5645bd7c41
+      - kind: call-site
+        identity:
+          artifact_sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          module_path: index.js
+          source_range:
+            start:
+              line: 5
+              column: 9
+            end:
+              line: 5
+              column: 30
+          role_key: "call:call:call:113:134"
+        function_node_id: jsrg_node_a28f357e505432569e26cb47646e1e79339009a3dd6d49a3978ed68ee361cc0f
+        application_node_ids: []
+        label: call
+        properties:
+        evidence:
+          context_id: jsrg_evidence_d4e605d21e72b50f5cb62f701f9c60e13538622790c6b3d89a701eb7f0ee0ffb
+          location:
+            available: true
+            value:
+              start:
+                line: 5
+                column: 9
+              end:
+                line: 5
+                column: 30
+              kind: source-range
+              source: index.js
+        node_id: jsrg_node_948436a5facfc9dbd9c9aee59e07d8708940ac9d73667edfb949438ed5925b3a
+      - kind: expression
+        identity:
+          artifact_sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          module_path: index.js
+          source_range:
+            start:
+              line: 3
+              column: 6
+            end:
+              line: 3
+              column: 9
+          role_key: "definition:scope:function:14:143:binding:sum:0"
+        function_node_id: jsrg_node_a28f357e505432569e26cb47646e1e79339009a3dd6d49a3978ed68ee361cc0f
+        application_node_ids: []
+        label: variable
+        properties:
+        evidence:
+          context_id: jsrg_evidence_d4e605d21e72b50f5cb62f701f9c60e13538622790c6b3d89a701eb7f0ee0ffb
+          location:
+            available: true
+            value:
+              start:
+                line: 3
+                column: 6
+              end:
+                line: 3
+                column: 9
+              kind: source-range
+              source: index.js
+        node_id: jsrg_node_9568ccf497dfa21ac4382688b2aa8dc29fdc268c66a3cb820d286b5abcee06b3
+      - kind: expression
+        identity:
+          artifact_sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          module_path: index.js
+          source_range:
+            start:
+              line: 4
+              column: 42
+            end:
+              line: 4
+              column: 49
+          role_key: "object:read:95:102"
+        function_node_id: jsrg_node_a28f357e505432569e26cb47646e1e79339009a3dd6d49a3978ed68ee361cc0f
+        application_node_ids: []
+        label: "read:/unit"
+        properties:
+          operation_kind: read
+          property_path[1]: unit
+          property_slot_resolution: resolved
+        evidence:
+          context_id: jsrg_evidence_d4e605d21e72b50f5cb62f701f9c60e13538622790c6b3d89a701eb7f0ee0ffb
+          location:
+            available: true
+            value:
+              start:
+                line: 4
+                column: 42
+              end:
+                line: 4
+                column: 49
+              kind: source-range
+              source: index.js
+        node_id: jsrg_node_971b2878fefd424c8aadf141a0a400f98a7c6468653b7fe7cb629a578dfa7545
+      - kind: expression
+        identity:
+          artifact_sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          module_path: index.js
+          source_range:
+            start:
+              line: 4
+              column: 13
+            end:
+              line: 4
+              column: 15
+          role_key: "definition:scope:block:55:103:binding:it:0"
+        function_node_id: jsrg_node_a28f357e505432569e26cb47646e1e79339009a3dd6d49a3978ed68ee361cc0f
+        application_node_ids: []
+        label: variable
+        properties:
+        evidence:
+          context_id: jsrg_evidence_d4e605d21e72b50f5cb62f701f9c60e13538622790c6b3d89a701eb7f0ee0ffb
+          location:
+            available: true
+            value:
+              start:
+                line: 4
+                column: 13
+              end:
+                line: 4
+                column: 15
+              kind: source-range
+              source: index.js
+        node_id: jsrg_node_982755792e5a1cf9d7d6422ed49c9f82ca0cb4837125198d5bc6877ec1140372
+      - kind: expression
+        identity:
+          artifact_sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          module_path: index.js
+          source_range:
+            start:
+              line: 4
+              column: 26
+            end:
+              line: 4
+              column: 29
+          role_key: "reference:1:read:sum"
+        function_node_id: jsrg_node_a28f357e505432569e26cb47646e1e79339009a3dd6d49a3978ed68ee361cc0f
+        application_node_ids: []
+        label: sum
+        properties:
+        evidence:
+          context_id: jsrg_evidence_d4e605d21e72b50f5cb62f701f9c60e13538622790c6b3d89a701eb7f0ee0ffb
+          location:
+            available: true
+            value:
+              start:
+                line: 4
+                column: 26
+              end:
+                line: 4
+                column: 29
+              kind: source-range
+              source: index.js
+        node_id: jsrg_node_9d717b2c0274a2419adfdf9dea44c4fa2578fd39b460181c2e59b77b23038c7e
+      - kind: function
+        identity:
+          artifact_sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          module_path: index.js
+          source_range:
+            start:
+              line: 2
+              column: 0
+            end:
+              line: 6
+              column: 1
+          role_key: "callable:callable:function:14:143"
+        function_node_id: null
+        application_node_ids: []
+        label: total
+        properties:
+          name: total
+        evidence:
+          context_id: jsrg_evidence_d4e605d21e72b50f5cb62f701f9c60e13538622790c6b3d89a701eb7f0ee0ffb
+          location:
+            available: true
+            value:
+              start:
+                line: 2
+                column: 0
+              end:
+                line: 6
+                column: 1
+              kind: source-range
+              source: index.js
+        node_id: jsrg_node_a28f357e505432569e26cb47646e1e79339009a3dd6d49a3978ed68ee361cc0f
+      - kind: expression
+        identity:
+          artifact_sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          module_path: index.js
+          source_range:
+            start:
+              line: 7
+              column: 0
+            end:
+              line: 7
+              column: 6
+          role_key: "reference:7:read:module"
+        function_node_id: null
+        application_node_ids: []
+        label: module
+        properties:
+        evidence:
+          context_id: jsrg_evidence_d4e605d21e72b50f5cb62f701f9c60e13538622790c6b3d89a701eb7f0ee0ffb
+          location:
+            available: true
+            value:
+              start:
+                line: 7
+                column: 0
+              end:
+                line: 7
+                column: 6
+              kind: source-range
+              source: index.js
+        node_id: jsrg_node_a3f3ed59a43dfb290768c53e55bd87db7ff66254e18032bd5ffd3d255fe59b33
+      - kind: expression
+        identity:
+          artifact_sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          module_path: index.js
+          source_range:
+            start:
+              line: 2
+              column: 15
+            end:
+              line: 2
+              column: 20
+          role_key: "definition:scope:function:14:143:binding:items:0"
+        function_node_id: jsrg_node_a28f357e505432569e26cb47646e1e79339009a3dd6d49a3978ed68ee361cc0f
+        application_node_ids: []
+        label: parameter
+        properties:
+        evidence:
+          context_id: jsrg_evidence_d4e605d21e72b50f5cb62f701f9c60e13538622790c6b3d89a701eb7f0ee0ffb
+          location:
+            available: true
+            value:
+              start:
+                line: 2
+                column: 15
+              end:
+                line: 2
+                column: 20
+              kind: source-range
+              source: index.js
+        node_id: jsrg_node_a48a77cc4c8db95f496ead383107a424bf04312aaf1c789203edbebb2b941ded
+      - kind: expression
+        identity:
+          artifact_sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          module_path: index.js
+          source_range:
+            start:
+              line: 5
+              column: 20
+            end:
+              line: 5
+              column: 23
+          role_key: "reference:6:read:sum"
+        function_node_id: jsrg_node_a28f357e505432569e26cb47646e1e79339009a3dd6d49a3978ed68ee361cc0f
+        application_node_ids: []
+        label: sum
+        properties:
+        evidence:
+          context_id: jsrg_evidence_d4e605d21e72b50f5cb62f701f9c60e13538622790c6b3d89a701eb7f0ee0ffb
+          location:
+            available: true
+            value:
+              start:
+                line: 5
+                column: 20
+              end:
+                line: 5
+                column: 23
+              kind: source-range
+              source: index.js
+        node_id: jsrg_node_b6a15330f60c85fb8723669a224b0413b1b1c65be05121fead330fc40c9264cd
+      - kind: expression
+        identity:
+          artifact_sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          module_path: index.js
+          source_range:
+            start:
+              line: 5
+              column: 20
+            end:
+              line: 5
+              column: 29
+          role_key: "argument:call:call:113:134:0"
+        function_node_id: jsrg_node_a28f357e505432569e26cb47646e1e79339009a3dd6d49a3978ed68ee361cc0f
+        application_node_ids: []
+        label: argument 0
+        properties:
+        evidence:
+          context_id: jsrg_evidence_d4e605d21e72b50f5cb62f701f9c60e13538622790c6b3d89a701eb7f0ee0ffb
+          location:
+            available: true
+            value:
+              start:
+                line: 5
+                column: 20
+              end:
+                line: 5
+                column: 29
+              kind: source-range
+              source: index.js
+        node_id: jsrg_node_c03dcd1a26c3088a3bbee7b89b7c27a90bdd4f2088b60e46b92e157d873ea743
+      - kind: expression
+        identity:
+          artifact_sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          module_path: index.js
+          source_range:
+            start:
+              line: 4
+              column: 42
+            end:
+              line: 4
+              column: 44
+          role_key: "reference:4:read:it"
+        function_node_id: jsrg_node_a28f357e505432569e26cb47646e1e79339009a3dd6d49a3978ed68ee361cc0f
+        application_node_ids: []
+        label: it
+        properties:
+        evidence:
+          context_id: jsrg_evidence_d4e605d21e72b50f5cb62f701f9c60e13538622790c6b3d89a701eb7f0ee0ffb
+          location:
+            available: true
+            value:
+              start:
+                line: 4
+                column: 42
+              end:
+                line: 4
+                column: 44
+              kind: source-range
+              source: index.js
+        node_id: jsrg_node_c6c1848688893230fb9d76e377ae67ea8321160410ad964780fc0df7f4a8b5c4
+      - kind: property-slot
+        identity:
+          artifact_sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          module_path: index.js
+          source_range: null
+          role_key: "property:[\"scope:block:55:103:binding:it\",[\"unit\"]]"
+        function_node_id: jsrg_node_a28f357e505432569e26cb47646e1e79339009a3dd6d49a3978ed68ee361cc0f
+        application_node_ids[1]: jag_node_b973b534d468a56cb10ebfcf84222cde40cf87d098bd5ee82e44aede1d5675e5
+        label: unit
+        properties:
+          name: unit
+          property_path[1]: unit
+          property_pointer: /unit
+          object_binding_id: "scope:block:55:103:binding:it"
+          presence: unknown-coverage
+          value_status: unknown
+          value_coverage: null
+        evidence:
+          context_id: jsrg_evidence_d4e605d21e72b50f5cb62f701f9c60e13538622790c6b3d89a701eb7f0ee0ffb
+          location:
+            available: true
+            value:
+              kind: artifact-path
+              path: index.js
+        node_id: jsrg_node_d770242e5d4af7fd78f84e0a150c480f2b180cf2bc39990a8cafd7bda026b295
+      - kind: expression
+        identity:
+          artifact_sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          module_path: index.js
+          source_range:
+            start:
+              line: 7
+              column: 19
+            end:
+              line: 7
+              column: 24
+          role_key: "reference:8:read:total"
+        function_node_id: null
+        application_node_ids: []
+        label: total
+        properties:
+        evidence:
+          context_id: jsrg_evidence_d4e605d21e72b50f5cb62f701f9c60e13538622790c6b3d89a701eb7f0ee0ffb
+          location:
+            available: true
+            value:
+              start:
+                line: 7
+                column: 19
+              end:
+                line: 7
+                column: 24
+              kind: source-range
+              source: index.js
+        node_id: jsrg_node_d8c26f40fe25c2d24f4af1bc9bd8a21696a2520dbe34a10342fc1461c8a3f0e6
+      - kind: expression
+        identity:
+          artifact_sha256: 1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b
+          module_path: index.js
+          source_range:
+            start:
+              line: 5
+              column: 9
+            end:
+              line: 5
+              column: 36
+          role_key: "operator:1"
+        function_node_id: jsrg_node_a28f357e505432569e26cb47646e1e79339009a3dd6d49a3978ed68ee361cc0f
+        application_node_ids: []
+        label: /
+        properties:
+          operator: /
+        evidence:
+          context_id: jsrg_evidence_d4e605d21e72b50f5cb62f701f9c60e13538622790c6b3d89a701eb7f0ee0ffb
+          location:
+            available: true
+            value:
+              start:
+                line: 5
+                column: 9
+              end:
+                line: 5
+                column: 36
+              kind: source-range
+              source: index.js
+        node_id: jsrg_node_de3f2df7c5fbcc5b89e673987f1a837810de6b6825714490e7139eabfb43edee
+    relations[23]:
+      - source_node_id: jsrg_node_4f2dc1da3f7369ac7fa6d3efb0b43478577a224ae05b464a47ed969e72e3cd2b
+        target_node_id: jsrg_node_210accc8e40f8b88a377015fc7217c711ff0eeb8a1ffec21e61b50d0334da020
+        relation: reads-property
+        resolution: candidate
+        properties:
+        evidence:
+          context_id: jsrg_evidence_f7ddc0770b0101b3d075fc2402124ba57c05f1559311479fa7b2ae76154b844c
+          location:
+            available: true
+            value:
+              start:
+                line: 4
+                column: 33
+              end:
+                line: 4
+                column: 39
+              kind: source-range
+              source: index.js
+        relation_id: jsrg_relation_1dbccba24e15cf28fcf85e4d4b1db6e50c717b844cdb84563f9f1b9ccf447c0c
+      - source_node_id: jsrg_node_166eef49d9b2de1c863cfe817e49ffef25c74a61f3fe1b8eba0ae5dfa5f0e241
+        target_node_id: jsrg_node_10113250a57951224275b9fe6096a87c8f0930dd41b2e7aaef2a6fa1806c01c1
+        relation: influences
+        resolution: resolved
+        properties:
+          conditional: false
+          assignment_operator: +=
+        evidence:
+          context_id: jsrg_evidence_f7ddc0770b0101b3d075fc2402124ba57c05f1559311479fa7b2ae76154b844c
+          location:
+            available: true
+            value:
+              start:
+                line: 4
+                column: 33
+              end:
+                line: 4
+                column: 49
+              kind: source-range
+              source: index.js
+        relation_id: jsrg_relation_30cd0d91ccfd5deba03807798df91d6dd36d8921195acdef28ce11bb50d3b278
+      - source_node_id: jsrg_node_d8c26f40fe25c2d24f4af1bc9bd8a21696a2520dbe34a10342fc1461c8a3f0e6
+        target_node_id: jsrg_node_3bb13143d3906f92d4ba3d1e6e5bc608f27deef45992f6cad44ad4bc40d507bc
+        relation: defines
+        resolution: candidate
+        properties:
+          assignment_operator: =
+        evidence:
+          context_id: jsrg_evidence_f7ddc0770b0101b3d075fc2402124ba57c05f1559311479fa7b2ae76154b844c
+          location:
+            available: true
+            value:
+              start:
+                line: 7
+                column: 19
+              end:
+                line: 7
+                column: 24
+              kind: source-range
+              source: index.js
+        relation_id: jsrg_relation_3745864c09ad77421e283671fde4c8a173e4811d460b87362721b0f2ee948813
+      - source_node_id: jsrg_node_10113250a57951224275b9fe6096a87c8f0930dd41b2e7aaef2a6fa1806c01c1
+        target_node_id: jsrg_node_29c578183e50be923ef686a0ad2f6046efc388ab7c1d3f368f486c567fc1267a
+        relation: writes
+        resolution: resolved
+        properties:
+        evidence:
+          context_id: jsrg_evidence_f7ddc0770b0101b3d075fc2402124ba57c05f1559311479fa7b2ae76154b844c
+          location:
+            available: true
+            value:
+              start:
+                line: 4
+                column: 26
+              end:
+                line: 4
+                column: 29
+              kind: source-range
+              source: index.js
+        relation_id: jsrg_relation_3b42a6a7c2d860ae189efe4a2cb40e0752b343e1393b7db58479dc8c6475a2a3
+      - source_node_id: jsrg_node_29c578183e50be923ef686a0ad2f6046efc388ab7c1d3f368f486c567fc1267a
+        target_node_id: jsrg_node_b6a15330f60c85fb8723669a224b0413b1b1c65be05121fead330fc40c9264cd
+        relation: reads
+        resolution: resolved
+        properties:
+        evidence:
+          context_id: jsrg_evidence_f7ddc0770b0101b3d075fc2402124ba57c05f1559311479fa7b2ae76154b844c
+          location:
+            available: true
+            value:
+              start:
+                line: 5
+                column: 20
+              end:
+                line: 5
+                column: 23
+              kind: source-range
+              source: index.js
+        relation_id: jsrg_relation_3b901f1260f53d63d10fbb76d562eb82888921a676e2a04ecbddcc29de05ef70
+      - source_node_id: jsrg_node_8b4ee07d525171e1e4c134cc9657210b60bcc74e43443b3ea47028c234ea0470
+        target_node_id: jsrg_node_c6c1848688893230fb9d76e377ae67ea8321160410ad964780fc0df7f4a8b5c4
+        relation: reads
+        resolution: resolved
+        properties:
+        evidence:
+          context_id: jsrg_evidence_f7ddc0770b0101b3d075fc2402124ba57c05f1559311479fa7b2ae76154b844c
+          location:
+            available: true
+            value:
+              start:
+                line: 4
+                column: 42
+              end:
+                line: 4
+                column: 44
+              kind: source-range
+              source: index.js
+        relation_id: jsrg_relation_3e7e2ffc813feb96abbf96122a0166b27f37494e6320b1cc591143cfe194aa9e
+      - source_node_id: jsrg_node_d770242e5d4af7fd78f84e0a150c480f2b180cf2bc39990a8cafd7bda026b295
+        target_node_id: jsrg_node_971b2878fefd424c8aadf141a0a400f98a7c6468653b7fe7cb629a578dfa7545
+        relation: reads-property
+        resolution: candidate
+        properties:
+        evidence:
+          context_id: jsrg_evidence_f7ddc0770b0101b3d075fc2402124ba57c05f1559311479fa7b2ae76154b844c
+          location:
+            available: true
+            value:
+              start:
+                line: 4
+                column: 42
+              end:
+                line: 4
+                column: 49
+              kind: source-range
+              source: index.js
+        relation_id: jsrg_relation_574ca8921582cba4b2dc99495b9b3f0893131e13454f5eb6d119ea66c249d10f
+      - source_node_id: jsrg_node_227b978450b57b313cd9381718898eb4379593ff7e032a96aeecc5f3dde581fb
+        target_node_id: jsrg_node_5262716bfcd542e3165f6fe89213251f8c015d3f4f59f7e2215e00d2779a810a
+        relation: defines
+        resolution: resolved
+        properties:
+        evidence:
+          context_id: jsrg_evidence_f7ddc0770b0101b3d075fc2402124ba57c05f1559311479fa7b2ae76154b844c
+          location:
+            available: true
+            value:
+              start:
+                line: 2
+                column: 9
+              end:
+                line: 2
+                column: 14
+              kind: source-range
+              source: index.js
+        relation_id: jsrg_relation_5c691dcd7d46c64618a3a62d9fe5d2c54ad45c889d40433a661a18f949082d54
+      - source_node_id: jsrg_node_29c578183e50be923ef686a0ad2f6046efc388ab7c1d3f368f486c567fc1267a
+        target_node_id: jsrg_node_9d717b2c0274a2419adfdf9dea44c4fa2578fd39b460181c2e59b77b23038c7e
+        relation: reads
+        resolution: resolved
+        properties:
+        evidence:
+          context_id: jsrg_evidence_f7ddc0770b0101b3d075fc2402124ba57c05f1559311479fa7b2ae76154b844c
+          location:
+            available: true
+            value:
+              start:
+                line: 4
+                column: 26
+              end:
+                line: 4
+                column: 29
+              kind: source-range
+              source: index.js
+        relation_id: jsrg_relation_63473eb6ac3390627e5de851cb4518c0bc74129783dbcb7020382ae243d28cdf
+      - source_node_id: jsrg_node_de3f2df7c5fbcc5b89e673987f1a837810de6b6825714490e7139eabfb43edee
+        target_node_id: jsrg_node_6378df4019e04155b565b6bebe90d36e3df18c075bb5af573cf6abbf04a906cc
+        relation: influences
+        resolution: resolved
+        properties:
+          conditional: false
+        evidence:
+          context_id: jsrg_evidence_f7ddc0770b0101b3d075fc2402124ba57c05f1559311479fa7b2ae76154b844c
+          location:
+            available: true
+            value:
+              start:
+                line: 5
+                column: 9
+              end:
+                line: 5
+                column: 36
+              kind: source-range
+              source: index.js
+        relation_id: jsrg_relation_68b36b415716d320ba95b51474aa3654634e5375557b61c039486fc9c5f8babc
+      - source_node_id: jsrg_node_3ff17c64e3b67e214c0b6fe4ca0db919b197450fc7bafd22d786fb7b09543806
+        target_node_id: jsrg_node_c03dcd1a26c3088a3bbee7b89b7c27a90bdd4f2088b60e46b92e157d873ea743
+        relation: influences
+        resolution: resolved
+        properties:
+          conditional: false
+        evidence:
+          context_id: jsrg_evidence_f7ddc0770b0101b3d075fc2402124ba57c05f1559311479fa7b2ae76154b844c
+          location:
+            available: true
+            value:
+              start:
+                line: 5
+                column: 20
+              end:
+                line: 5
+                column: 29
+              kind: source-range
+              source: index.js
+        relation_id: jsrg_relation_6c6320df3f0aea17803aa51422a495006d207c671357f3974c84c3697f787289
+      - source_node_id: jsrg_node_b6a15330f60c85fb8723669a224b0413b1b1c65be05121fead330fc40c9264cd
+        target_node_id: jsrg_node_3ff17c64e3b67e214c0b6fe4ca0db919b197450fc7bafd22d786fb7b09543806
+        relation: influences
+        resolution: resolved
+        properties:
+          conditional: false
+        evidence:
+          context_id: jsrg_evidence_f7ddc0770b0101b3d075fc2402124ba57c05f1559311479fa7b2ae76154b844c
+          location:
+            available: true
+            value:
+              start:
+                line: 5
+                column: 20
+              end:
+                line: 5
+                column: 23
+              kind: source-range
+              source: index.js
+        relation_id: jsrg_relation_79d7c56ff27bbe588415a909bf3ff6c8f1462cd2c67e767815e25a5bdfdc8e1f
+      - source_node_id: jsrg_node_32272a362552d63ad0a1497757cd60a4b4334ab343a5f9e93f30ebe86c8e5d35
+        target_node_id: jsrg_node_3ff17c64e3b67e214c0b6fe4ca0db919b197450fc7bafd22d786fb7b09543806
+        relation: influences
+        resolution: resolved
+        properties:
+          conditional: false
+        evidence:
+          context_id: jsrg_evidence_f7ddc0770b0101b3d075fc2402124ba57c05f1559311479fa7b2ae76154b844c
+          location:
+            available: true
+            value:
+              start:
+                line: 5
+                column: 26
+              end:
+                line: 5
+                column: 29
+              kind: source-range
+              source: index.js
+        relation_id: jsrg_relation_813aa893b1cc13915709d532f02a9723de6b01de9e6c73b56b2cc76750f763f1
+      - source_node_id: jsrg_node_6918cbadbb561f1a09ac8cb30ded5cb26422cf0d144ea08c4e9451fe6d694f2a
+        target_node_id: jsrg_node_8b4ee07d525171e1e4c134cc9657210b60bcc74e43443b3ea47028c234ea0470
+        relation: defines
+        resolution: resolved
+        properties:
+        evidence:
+          context_id: jsrg_evidence_f7ddc0770b0101b3d075fc2402124ba57c05f1559311479fa7b2ae76154b844c
+          location:
+            available: true
+            value:
+              start:
+                line: 4
+                column: 13
+              end:
+                line: 4
+                column: 15
+              kind: source-range
+              source: index.js
+        relation_id: jsrg_relation_99c6049c93caffcd22efedfaed13be73db02480dd7e7a7129ff5002304ac40a6
+      - source_node_id: jsrg_node_982755792e5a1cf9d7d6422ed49c9f82ca0cb4837125198d5bc6877ec1140372
+        target_node_id: jsrg_node_8b4ee07d525171e1e4c134cc9657210b60bcc74e43443b3ea47028c234ea0470
+        relation: defines
+        resolution: resolved
+        properties:
+        evidence:
+          context_id: jsrg_evidence_f7ddc0770b0101b3d075fc2402124ba57c05f1559311479fa7b2ae76154b844c
+          location:
+            available: true
+            value:
+              start:
+                line: 4
+                column: 13
+              end:
+                line: 4
+                column: 15
+              kind: source-range
+              source: index.js
+        relation_id: jsrg_relation_9af3e69c118fe81d500ea10fa7ee0206f6fd849e703c2bf6620bf344df958b59
+      - source_node_id: jsrg_node_3770929e711b774dac562523e861b67cf89a06a4d5e89065e89804a07c45124e
+        target_node_id: jsrg_node_de3f2df7c5fbcc5b89e673987f1a837810de6b6825714490e7139eabfb43edee
+        relation: influences
+        resolution: resolved
+        properties:
+          conditional: false
+        evidence:
+          context_id: jsrg_evidence_f7ddc0770b0101b3d075fc2402124ba57c05f1559311479fa7b2ae76154b844c
+          location:
+            available: true
+            value:
+              start:
+                line: 5
+                column: 33
+              end:
+                line: 5
+                column: 36
+              kind: source-range
+              source: index.js
+        relation_id: jsrg_relation_a24faebfe83dc7c232e086518827021693835e2531cb70ed82a608174c3f84e1
+      - source_node_id: jsrg_node_22e192b62eef669beabf2d19a2e6b9433449aeeafc15d0cf26b535be4fcc8894
+        target_node_id: jsrg_node_2998caa7c78a2c08edb38ab79046f74c1e0a3bcd7ace564676fab8052f2ac300
+        relation: reads
+        resolution: resolved
+        properties:
+        evidence:
+          context_id: jsrg_evidence_f7ddc0770b0101b3d075fc2402124ba57c05f1559311479fa7b2ae76154b844c
+          location:
+            available: true
+            value:
+              start:
+                line: 4
+                column: 19
+              end:
+                line: 4
+                column: 24
+              kind: source-range
+              source: index.js
+        relation_id: jsrg_relation_a551e93185ce8429aecf0882b2bff552728702a4f4b1713a1f9c96eb25800f8e
+      - source_node_id: jsrg_node_a48a77cc4c8db95f496ead383107a424bf04312aaf1c789203edbebb2b941ded
+        target_node_id: jsrg_node_22e192b62eef669beabf2d19a2e6b9433449aeeafc15d0cf26b535be4fcc8894
+        relation: defines
+        resolution: resolved
+        properties:
+        evidence:
+          context_id: jsrg_evidence_f7ddc0770b0101b3d075fc2402124ba57c05f1559311479fa7b2ae76154b844c
+          location:
+            available: true
+            value:
+              start:
+                line: 2
+                column: 15
+              end:
+                line: 2
+                column: 20
+              kind: source-range
+              source: index.js
+        relation_id: jsrg_relation_bf9740b7712d511d44e84706f8ff031d5055fc3bf204b9bdf39f2c7b1c441bb2
+      - source_node_id: jsrg_node_5262716bfcd542e3165f6fe89213251f8c015d3f4f59f7e2215e00d2779a810a
+        target_node_id: jsrg_node_d8c26f40fe25c2d24f4af1bc9bd8a21696a2520dbe34a10342fc1461c8a3f0e6
+        relation: reads
+        resolution: resolved
+        properties:
+        evidence:
+          context_id: jsrg_evidence_f7ddc0770b0101b3d075fc2402124ba57c05f1559311479fa7b2ae76154b844c
+          location:
+            available: true
+            value:
+              start:
+                line: 7
+                column: 19
+              end:
+                line: 7
+                column: 24
+              kind: source-range
+              source: index.js
+        relation_id: jsrg_relation_cb6f120e2d27edb823455f1b0ff0e97483642d7b6c5ced2787bbcc0661130f8e
+      - source_node_id: jsrg_node_9d717b2c0274a2419adfdf9dea44c4fa2578fd39b460181c2e59b77b23038c7e
+        target_node_id: jsrg_node_10113250a57951224275b9fe6096a87c8f0930dd41b2e7aaef2a6fa1806c01c1
+        relation: defines
+        resolution: resolved
+        properties:
+          assignment_operator: +=
+        evidence:
+          context_id: jsrg_evidence_f7ddc0770b0101b3d075fc2402124ba57c05f1559311479fa7b2ae76154b844c
+          location:
+            available: true
+            value:
+              start:
+                line: 4
+                column: 26
+              end:
+                line: 4
+                column: 29
+              kind: source-range
+              source: index.js
+        relation_id: jsrg_relation_d77436e94a3b2c5fc0414c63f5f3d5e62395cf610da51de537fa02273250bdce
+      - source_node_id: jsrg_node_6402d14e866157a029deb529149fab13849bc5536c7f0e94ab69ad47d6570605
+        target_node_id: jsrg_node_29c578183e50be923ef686a0ad2f6046efc388ab7c1d3f368f486c567fc1267a
+        relation: defines
+        resolution: resolved
+        properties:
+        evidence:
+          context_id: jsrg_evidence_f7ddc0770b0101b3d075fc2402124ba57c05f1559311479fa7b2ae76154b844c
+          location:
+            available: true
+            value:
+              start:
+                line: 4
+                column: 26
+              end:
+                line: 4
+                column: 29
+              kind: source-range
+              source: index.js
+        relation_id: jsrg_relation_de182df49dffd42d2c393681cc9c448395be1348455fa0080e2aed6eb23f3c68
+      - source_node_id: jsrg_node_9568ccf497dfa21ac4382688b2aa8dc29fdc268c66a3cb820d286b5abcee06b3
+        target_node_id: jsrg_node_29c578183e50be923ef686a0ad2f6046efc388ab7c1d3f368f486c567fc1267a
+        relation: defines
+        resolution: resolved
+        properties:
+        evidence:
+          context_id: jsrg_evidence_f7ddc0770b0101b3d075fc2402124ba57c05f1559311479fa7b2ae76154b844c
+          location:
+            available: true
+            value:
+              start:
+                line: 3
+                column: 6
+              end:
+                line: 3
+                column: 9
+              kind: source-range
+              source: index.js
+        relation_id: jsrg_relation_ef413b197eb69e118e61761ed4eb690c50b7a5ebad05b6b0f9ecfc8557db7206
+      - source_node_id: jsrg_node_8b4ee07d525171e1e4c134cc9657210b60bcc74e43443b3ea47028c234ea0470
+        target_node_id: jsrg_node_73ad38e44466b855a189331853212e61af2a36883c468f7dcb3b3cc3d3c50e55
+        relation: reads
+        resolution: resolved
+        properties:
+        evidence:
+          context_id: jsrg_evidence_f7ddc0770b0101b3d075fc2402124ba57c05f1559311479fa7b2ae76154b844c
+          location:
+            available: true
+            value:
+              start:
+                line: 4
+                column: 33
+              end:
+                line: 4
+                column: 35
+              kind: source-range
+              source: index.js
+        relation_id: jsrg_relation_fea2e556e5971a31c94c36ca5ca08736a8d8d406b8bc366657fc57b1a5c77dd5
+    fingerprints[1]:
+      - function_node_id: jsrg_node_a28f357e505432569e26cb47646e1e79339009a3dd6d49a3978ed68ee361cc0f
+        algorithm: rea.javascript-semantic-function
+        status: complete
+        components:
+          parameter_arity: 1
+          normalized_ast_sha256: 22d574d3155cb6b7ada8304e4899cef61163507dc5ab9097ddd576ddcd9e2eb8
+          control_flow_sha256: e487932f89e041b0b0059e3127dd24e84be0af93564b14b5b9b5a155b923d29b
+          relation_shape_sha256: 8e59bd03ff5287ea23f73167d7b5363594dc09595127652906041e9ccf36bd4e
+          literal_set_sha256: da60839ee822539e0c3e06522ef7e2e05014cb690c043580795cee42cf470c4b
+          effects: []
+        limitations[1]: The fingerprint is a static candidate and does not prove behavioral equivalence.
+        evidence:
+          context_id: jsrg_evidence_d4e605d21e72b50f5cb62f701f9c60e13538622790c6b3d89a701eb7f0ee0ffb
+          location:
+            available: true
+            value:
+              start:
+                line: 2
+                column: 0
+              end:
+                line: 6
+                column: 1
+              kind: source-range
+              source: index.js
+        fingerprint_id: jsrg_fingerprint_1246f06ee1ed644a3958390674930c03e3bfaaeb31cabf7235e06f9bb740f7d7
+        fingerprint_sha256: a74cdebbb8794cfaa6dbed7c5354bcbf2fdde310a649bdefa3cd73c4ab5637f7
+    unknowns[22]:
+      - node_id: jsrg_node_c6c1848688893230fb9d76e377ae67ea8321160410ad964780fc0df7f4a8b5c4
+        family: data-flow
+        relation_kinds[1]: influences
+        reason: unknown-value
+        detail: This read occurs inside an unmodeled operator operand; its influence on the result is unknown.
+        candidate_node_ids: []
+        evidence:
+          context_id: jsrg_evidence_def9982da0a4a245e10440c160adfb1131bd7ce00291cbc688bf073ac3e975b9
+          location:
+            available: true
+            value:
+              start:
+                line: 4
+                column: 42
+              end:
+                line: 4
+                column: 49
+              kind: source-range
+              source: index.js
+        unknown_id: jsrg_unknown_0218e2df5d6c7d0111ccac93390e0abe6af851a167340a9fda1959cdcdbe6b1b
+      - node_id: jsrg_node_210accc8e40f8b88a377015fc7217c711ff0eeb8a1ffec21e61b50d0334da020
+        family: data-flow
+        relation_kinds[1]: influences
+        reason: unknown-value
+        detail: This read occurs inside an unmodeled operator operand; its influence on the result is unknown.
+        candidate_node_ids: []
+        evidence:
+          context_id: jsrg_evidence_def9982da0a4a245e10440c160adfb1131bd7ce00291cbc688bf073ac3e975b9
+          location:
+            available: true
+            value:
+              start:
+                line: 4
+                column: 33
+              end:
+                line: 4
+                column: 39
+              kind: source-range
+              source: index.js
+        unknown_id: jsrg_unknown_267d7c8e23acda05b986ad8883ab24398ec3be225a1f14590b09e6f4c389b57e
+      - node_id: jsrg_node_166eef49d9b2de1c863cfe817e49ffef25c74a61f3fe1b8eba0ae5dfa5f0e241
+        family: data-flow
+        relation_kinds[1]: influences
+        reason: unknown-value
+        detail: An operator operand has unmodeled value dependencies.
+        candidate_node_ids: []
+        evidence:
+          context_id: jsrg_evidence_def9982da0a4a245e10440c160adfb1131bd7ce00291cbc688bf073ac3e975b9
+          location:
+            available: true
+            value:
+              start:
+                line: 4
+                column: 42
+              end:
+                line: 4
+                column: 49
+              kind: source-range
+              source: index.js
+        unknown_id: jsrg_unknown_28016d5be4caa379f95bc746914f2e8140e19a94d56842f4b0dc5225f5621229
+      - node_id: jsrg_node_3bb13143d3906f92d4ba3d1e6e5bc608f27deef45992f6cad44ad4bc40d507bc
+        family: object-flow
+        relation_kinds[1]: writes-property
+        reason: ambiguous-target
+        detail: Static write property /exports has unknown-coverage presence; its receiver is unresolved or not a retained container; operation coverage is partial.
+        candidate_node_ids: []
+        evidence:
+          context_id: jsrg_evidence_def9982da0a4a245e10440c160adfb1131bd7ce00291cbc688bf073ac3e975b9
+          location:
+            available: true
+            value:
+              start:
+                line: 7
+                column: 0
+              end:
+                line: 7
+                column: 14
+              kind: source-range
+              source: index.js
+        unknown_id: jsrg_unknown_3b8ad66b733b041bda3dc09e10219e0c57d9b3c1558d42b3dca94e873b2ab5e9
+      - node_id: jsrg_node_971b2878fefd424c8aadf141a0a400f98a7c6468653b7fe7cb629a578dfa7545
+        family: data-flow
+        relation_kinds[1]: influences
+        reason: unknown-value
+        detail: This read occurs inside an unmodeled operator operand; its influence on the result is unknown.
+        candidate_node_ids: []
+        evidence:
+          context_id: jsrg_evidence_def9982da0a4a245e10440c160adfb1131bd7ce00291cbc688bf073ac3e975b9
+          location:
+            available: true
+            value:
+              start:
+                line: 4
+                column: 42
+              end:
+                line: 4
+                column: 49
+              kind: source-range
+              source: index.js
+        unknown_id: jsrg_unknown_4076e3d06277f20f8d70a51da9b0ebbdc873a350d5f3577827927aeaa8b87860
+      - node_id: jsrg_node_22e192b62eef669beabf2d19a2e6b9433449aeeafc15d0cf26b535be4fcc8894
+        family: data-flow
+        relation_kinds[1]: defines
+        reason: unknown-value
+        detail: Binding items has no constant initializer. Unknown value at binding.
+        candidate_node_ids[1]: jsrg_node_22e192b62eef669beabf2d19a2e6b9433449aeeafc15d0cf26b535be4fcc8894
+        evidence:
+          context_id: jsrg_evidence_d38fa259687b77a8af7127beaf028441c37c4fdd5a8b7ccf799941c80a64807f
+          location:
+            available: true
+            value:
+              start:
+                line: 2
+                column: 15
+              end:
+                line: 2
+                column: 20
+              kind: source-range
+              source: index.js
+        unknown_id: jsrg_unknown_4649c20780a61165cb6e21090583de109853d6f0fb21c072baef0c8babf2d53a
+      - node_id: jsrg_node_d770242e5d4af7fd78f84e0a150c480f2b180cf2bc39990a8cafd7bda026b295
+        family: object-flow
+        relation_kinds[1]: reads-property
+        reason: ambiguous-target
+        detail: Static read property /unit has unknown-coverage presence; its receiver is unresolved or not a retained container; operation coverage is complete.
+        candidate_node_ids: []
+        evidence:
+          context_id: jsrg_evidence_def9982da0a4a245e10440c160adfb1131bd7ce00291cbc688bf073ac3e975b9
+          location:
+            available: true
+            value:
+              start:
+                line: 4
+                column: 42
+              end:
+                line: 4
+                column: 49
+              kind: source-range
+              source: index.js
+        unknown_id: jsrg_unknown_4ccb7ddd94872e7144e95e7fc9a685960e942560182b9af84bac0eaacad8fe27
+      - node_id: jsrg_node_901c6aa8b14426a0d25d4e8073dd0ccd1653f35e462d1e7ee28fcc5645bd7c41
+        family: data-flow
+        relation_kinds[1]: influences
+        reason: unknown-value
+        detail: This read occurs inside an unmodeled operator operand; its influence on the result is unknown.
+        candidate_node_ids: []
+        evidence:
+          context_id: jsrg_evidence_def9982da0a4a245e10440c160adfb1131bd7ce00291cbc688bf073ac3e975b9
+          location:
+            available: true
+            value:
+              start:
+                line: 5
+                column: 9
+              end:
+                line: 5
+                column: 30
+              kind: source-range
+              source: index.js
+        unknown_id: jsrg_unknown_5d5fd23e5b4d8f78dd0cdaf7f7412e3bf84e829cbd4d8690d9d1aec4034fa99d
+      - node_id: jsrg_node_166eef49d9b2de1c863cfe817e49ffef25c74a61f3fe1b8eba0ae5dfa5f0e241
+        family: data-flow
+        relation_kinds[1]: influences
+        reason: unknown-value
+        detail: An operator operand has unmodeled value dependencies.
+        candidate_node_ids: []
+        evidence:
+          context_id: jsrg_evidence_def9982da0a4a245e10440c160adfb1131bd7ce00291cbc688bf073ac3e975b9
+          location:
+            available: true
+            value:
+              start:
+                line: 4
+                column: 33
+              end:
+                line: 4
+                column: 39
+              kind: source-range
+              source: index.js
+        unknown_id: jsrg_unknown_646edd21196a644a2fc04d858f0d44e87cbc4fd4b41a70912a1d603ed4c2c5d4
+      - node_id: jsrg_node_901c6aa8b14426a0d25d4e8073dd0ccd1653f35e462d1e7ee28fcc5645bd7c41
+        family: object-flow
+        relation_kinds[1]: reads-property
+        reason: ambiguous-target
+        detail: Static read property /round has unknown-coverage presence; its receiver is unresolved or not a retained container; operation coverage is partial.
+        candidate_node_ids: []
+        evidence:
+          context_id: jsrg_evidence_def9982da0a4a245e10440c160adfb1131bd7ce00291cbc688bf073ac3e975b9
+          location:
+            available: true
+            value:
+              start:
+                line: 5
+                column: 9
+              end:
+                line: 5
+                column: 19
+              kind: source-range
+              source: index.js
+        unknown_id: jsrg_unknown_68f6f1aa1d83e1919f20b63d0d61af667c9c509676c417152ad17bf6de7e88a3
+      - node_id: jsrg_node_3bb13143d3906f92d4ba3d1e6e5bc608f27deef45992f6cad44ad4bc40d507bc
+        family: data-flow
+        relation_kinds[1]: defines
+        reason: unknown-value
+        detail: "Assignment inputs may influence this write; execution order, branch selection and the resulting value are not established."
+        candidate_node_ids: []
+        evidence:
+          context_id: jsrg_evidence_def9982da0a4a245e10440c160adfb1131bd7ce00291cbc688bf073ac3e975b9
+          location:
+            available: true
+            value:
+              start:
+                line: 7
+                column: 0
+              end:
+                line: 7
+                column: 14
+              kind: source-range
+              source: index.js
+        unknown_id: jsrg_unknown_80792c0e0b09c83d7eb325b2499092d481412e8cae02af497d06fb8c79d497f6
+      - node_id: jsrg_node_b6a15330f60c85fb8723669a224b0413b1b1c65be05121fead330fc40c9264cd
+        family: data-flow
+        relation_kinds[1]: influences
+        reason: unknown-value
+        detail: This read occurs inside an unmodeled operator operand; its influence on the result is unknown.
+        candidate_node_ids: []
+        evidence:
+          context_id: jsrg_evidence_def9982da0a4a245e10440c160adfb1131bd7ce00291cbc688bf073ac3e975b9
+          location:
+            available: true
+            value:
+              start:
+                line: 5
+                column: 9
+              end:
+                line: 5
+                column: 30
+              kind: source-range
+              source: index.js
+        unknown_id: jsrg_unknown_82f221bfbc71d24de15a0c1118f29cd717dc8fedb943b7d16937ca18229cd88b
+      - node_id: jsrg_node_10113250a57951224275b9fe6096a87c8f0930dd41b2e7aaef2a6fa1806c01c1
+        family: data-flow
+        relation_kinds[1]: defines
+        reason: unknown-value
+        detail: "Assignment inputs may influence this write; execution order, branch selection and the resulting value are not established."
+        candidate_node_ids: []
+        evidence:
+          context_id: jsrg_evidence_def9982da0a4a245e10440c160adfb1131bd7ce00291cbc688bf073ac3e975b9
+          location:
+            available: true
+            value:
+              start:
+                line: 4
+                column: 26
+              end:
+                line: 4
+                column: 29
+              kind: source-range
+              source: index.js
+        unknown_id: jsrg_unknown_a1f3aba330eb7afe4f42932efd06e89abb60aa505abad8f197be993479df1eed
+      - node_id: jsrg_node_a28f357e505432569e26cb47646e1e79339009a3dd6d49a3978ed68ee361cc0f
+        family: call-flow
+        relation_kinds[1]: calls
+        reason: dynamic-call
+        detail: Unsupported MemberExpression call target.
+        candidate_node_ids: []
+        evidence:
+          context_id: jsrg_evidence_def9982da0a4a245e10440c160adfb1131bd7ce00291cbc688bf073ac3e975b9
+          location:
+            available: true
+            value:
+              start:
+                line: 5
+                column: 9
+              end:
+                line: 5
+                column: 19
+              kind: source-range
+              source: index.js
+        unknown_id: jsrg_unknown_be289c7241a4d28ca16666c2c511582d187df372353cf11c137a24b0af8cbb6c
+      - node_id: jsrg_node_73ad38e44466b855a189331853212e61af2a36883c468f7dcb3b3cc3d3c50e55
+        family: data-flow
+        relation_kinds[1]: influences
+        reason: unknown-value
+        detail: This read occurs inside an unmodeled operator operand; its influence on the result is unknown.
+        candidate_node_ids: []
+        evidence:
+          context_id: jsrg_evidence_def9982da0a4a245e10440c160adfb1131bd7ce00291cbc688bf073ac3e975b9
+          location:
+            available: true
+            value:
+              start:
+                line: 4
+                column: 33
+              end:
+                line: 4
+                column: 39
+              kind: source-range
+              source: index.js
+        unknown_id: jsrg_unknown_c620090e865065cd339ff759d025bafd30ef16f757917d12ca26b5b9da00a143
+      - node_id: jsrg_node_c03dcd1a26c3088a3bbee7b89b7c27a90bdd4f2088b60e46b92e157d873ea743
+        family: data-flow
+        relation_kinds[1]: influences
+        reason: dynamic-call
+        detail: The dynamic call's return dependency on this argument is unknown.
+        candidate_node_ids: []
+        evidence:
+          context_id: jsrg_evidence_def9982da0a4a245e10440c160adfb1131bd7ce00291cbc688bf073ac3e975b9
+          location:
+            available: true
+            value:
+              start:
+                line: 5
+                column: 20
+              end:
+                line: 5
+                column: 29
+              kind: source-range
+              source: index.js
+        unknown_id: jsrg_unknown_c775221ac1999109cc9634711c0ce84dc2c5847311bf142a0a1b0dd948740e69
+      - node_id: jsrg_node_29c578183e50be923ef686a0ad2f6046efc388ab7c1d3f368f486c567fc1267a
+        family: data-flow
+        relation_kinds[1]: defines
+        reason: unknown-value
+        detail: Binding sum has a compound or update write. Unknown value at binding.
+        candidate_node_ids[1]: jsrg_node_29c578183e50be923ef686a0ad2f6046efc388ab7c1d3f368f486c567fc1267a
+        evidence:
+          context_id: jsrg_evidence_c72b8679235a92f257361d5f5ab768c763a0e65f14e0e15df150635e09aeacfb
+          location:
+            available: true
+            value:
+              start:
+                line: 3
+                column: 6
+              end:
+                line: 3
+                column: 9
+              kind: source-range
+              source: index.js
+        unknown_id: jsrg_unknown_cdc9da9ab8b1a2f0459c52220938844e5dbb563c6f344d399bb3587e72802469
+      - node_id: jsrg_node_5262716bfcd542e3165f6fe89213251f8c015d3f4f59f7e2215e00d2779a810a
+        family: data-flow
+        relation_kinds[1]: defines
+        reason: unknown-value
+        detail: Unsupported FunctionDeclaration value. Unknown value at binding.
+        candidate_node_ids[1]: jsrg_node_5262716bfcd542e3165f6fe89213251f8c015d3f4f59f7e2215e00d2779a810a
+        evidence:
+          context_id: jsrg_evidence_585e940de5b13fc457e2df41072ad38078ade9ac6581f4f1276c80d150545252
+          location:
+            available: true
+            value:
+              start:
+                line: 2
+                column: 9
+              end:
+                line: 2
+                column: 14
+              kind: source-range
+              source: index.js
+        unknown_id: jsrg_unknown_e086c721a4c8b3d93790ea40be701dfc8a23ec0df4cb29b6ac4fa5479387b0e8
+      - node_id: jsrg_node_8b4ee07d525171e1e4c134cc9657210b60bcc74e43443b3ea47028c234ea0470
+        family: data-flow
+        relation_kinds[1]: defines
+        reason: unknown-value
+        detail: Binding it may remain uninitialized. Unknown value at binding.
+        candidate_node_ids[1]: jsrg_node_8b4ee07d525171e1e4c134cc9657210b60bcc74e43443b3ea47028c234ea0470
+        evidence:
+          context_id: jsrg_evidence_c475be3e578917aec4bbf29f769a343f776ad0b514ee7217ccc330ad5f3b39e1
+          location:
+            available: true
+            value:
+              start:
+                line: 4
+                column: 13
+              end:
+                line: 4
+                column: 15
+              kind: source-range
+              source: index.js
+        unknown_id: jsrg_unknown_e1359f227b1bbac2c15aa473e2999f105d7e9ac01a2dbe550fd356023a6a43e0
+      - node_id: jsrg_node_de3f2df7c5fbcc5b89e673987f1a837810de6b6825714490e7139eabfb43edee
+        family: data-flow
+        relation_kinds[1]: influences
+        reason: unknown-value
+        detail: An operator operand has unmodeled value dependencies.
+        candidate_node_ids: []
+        evidence:
+          context_id: jsrg_evidence_def9982da0a4a245e10440c160adfb1131bd7ce00291cbc688bf073ac3e975b9
+          location:
+            available: true
+            value:
+              start:
+                line: 5
+                column: 9
+              end:
+                line: 5
+                column: 30
+              kind: source-range
+              source: index.js
+        unknown_id: jsrg_unknown_edb22353c09751b075144fb28c20af94fed8eb2cf6a97a7495086650535a9327
+      - node_id: jsrg_node_4f2dc1da3f7369ac7fa6d3efb0b43478577a224ae05b464a47ed969e72e3cd2b
+        family: object-flow
+        relation_kinds[1]: reads-property
+        reason: ambiguous-target
+        detail: Static read property /qty has unknown-coverage presence; its receiver is unresolved or not a retained container; operation coverage is complete.
+        candidate_node_ids: []
+        evidence:
+          context_id: jsrg_evidence_def9982da0a4a245e10440c160adfb1131bd7ce00291cbc688bf073ac3e975b9
+          location:
+            available: true
+            value:
+              start:
+                line: 4
+                column: 33
+              end:
+                line: 4
+                column: 39
+              kind: source-range
+              source: index.js
+        unknown_id: jsrg_unknown_f4f3b00339bf16d9d4711a909397cd49d8ef503976017be12449ece96662d78f
+      - node_id: jsrg_node_40e8df1e3357d499d130ff1a8bc32622510ebeab5b4b070b00f8447c2d7df1ad
+        family: data-flow
+        relation_kinds[1]: influences
+        reason: unknown-value
+        detail: This read occurs inside an unmodeled operator operand; its influence on the result is unknown.
+        candidate_node_ids: []
+        evidence:
+          context_id: jsrg_evidence_def9982da0a4a245e10440c160adfb1131bd7ce00291cbc688bf073ac3e975b9
+          location:
+            available: true
+            value:
+              start:
+                line: 5
+                column: 9
+              end:
+                line: 5
+                column: 30
+              kind: source-range
+              source: index.js
+        unknown_id: jsrg_unknown_fd5874c75ad85dad357bd4c1c2cf9b86f3dd1642045c42f584858933cbb1c8bd
+    coverage:
+      status: unknown
+      truncated: false
+      omitted_nodes: 0
+      omitted_relations: 0
+      limits: []
+      families[12]:
+        - family: boundary
+          status: partial
+          retained_relations: 0
+          omitted_relations: 0
+          unknown_ids: []
+        - family: call-flow
+          status: partial
+          retained_relations: 0
+          omitted_relations: 0
+          unknown_ids[1]: jsrg_unknown_be289c7241a4d28ca16666c2c511582d187df372353cf11c137a24b0af8cbb6c
+        - family: child-process
+          status: partial
+          retained_relations: 0
+          omitted_relations: 0
+          unknown_ids: []
+        - family: closure
+          status: partial
+          retained_relations: 0
+          omitted_relations: 0
+          unknown_ids: []
+        - family: configuration
+          status: partial
+          retained_relations: 0
+          omitted_relations: 0
+          unknown_ids: []
+        - family: data-flow
+          status: partial
+          retained_relations: 21
+          omitted_relations: 0
+          unknown_ids[17]: jsrg_unknown_0218e2df5d6c7d0111ccac93390e0abe6af851a167340a9fda1959cdcdbe6b1b,jsrg_unknown_267d7c8e23acda05b986ad8883ab24398ec3be225a1f14590b09e6f4c389b57e,jsrg_unknown_28016d5be4caa379f95bc746914f2e8140e19a94d56842f4b0dc5225f5621229,jsrg_unknown_4076e3d06277f20f8d70a51da9b0ebbdc873a350d5f3577827927aeaa8b87860,jsrg_unknown_4649c20780a61165cb6e21090583de109853d6f0fb21c072baef0c8babf2d53a,jsrg_unknown_5d5fd23e5b4d8f78dd0cdaf7f7412e3bf84e829cbd4d8690d9d1aec4034fa99d,jsrg_unknown_646edd21196a644a2fc04d858f0d44e87cbc4fd4b41a70912a1d603ed4c2c5d4,jsrg_unknown_80792c0e0b09c83d7eb325b2499092d481412e8cae02af497d06fb8c79d497f6,jsrg_unknown_82f221bfbc71d24de15a0c1118f29cd717dc8fedb943b7d16937ca18229cd88b,jsrg_unknown_a1f3aba330eb7afe4f42932efd06e89abb60aa505abad8f197be993479df1eed,jsrg_unknown_c620090e865065cd339ff759d025bafd30ef16f757917d12ca26b5b9da00a143,jsrg_unknown_c775221ac1999109cc9634711c0ce84dc2c5847311bf142a0a1b0dd948740e69,jsrg_unknown_cdc9da9ab8b1a2f0459c52220938844e5dbb563c6f344d399bb3587e72802469,jsrg_unknown_e086c721a4c8b3d93790ea40be701dfc8a23ec0df4cb29b6ac4fa5479387b0e8,jsrg_unknown_e1359f227b1bbac2c15aa473e2999f105d7e9ac01a2dbe550fd356023a6a43e0,jsrg_unknown_edb22353c09751b075144fb28c20af94fed8eb2cf6a97a7495086650535a9327,jsrg_unknown_fd5874c75ad85dad357bd4c1c2cf9b86f3dd1642045c42f584858933cbb1c8bd
+        - family: event
+          status: partial
+          retained_relations: 0
+          omitted_relations: 0
+          unknown_ids: []
+        - family: object-flow
+          status: partial
+          retained_relations: 2
+          omitted_relations: 0
+          unknown_ids[4]: jsrg_unknown_3b8ad66b733b041bda3dc09e10219e0c57d9b3c1558d42b3dca94e873b2ab5e9,jsrg_unknown_4ccb7ddd94872e7144e95e7fc9a685960e942560182b9af84bac0eaacad8fe27,jsrg_unknown_68f6f1aa1d83e1919f20b63d0d61af667c9c509676c417152ad17bf6de7e88a3,jsrg_unknown_f4f3b00339bf16d9d4711a909397cd49d8ef503976017be12449ece96662d78f
+        - family: promise-ownership
+          status: partial
+          retained_relations: 0
+          omitted_relations: 0
+          unknown_ids: []
+        - family: request
+          status: partial
+          retained_relations: 0
+          omitted_relations: 0
+          unknown_ids: []
+        - family: resource-lifecycle
+          status: partial
+          retained_relations: 0
+          omitted_relations: 0
+          unknown_ids: []
+        - family: timer
+          status: partial
+          retained_relations: 0
+          omitted_relations: 0
+          unknown_ids: []
+    limitations[11]: Boundary extraction covers unshadowed JSON/global coercions plus parse and validation method candidates.,"Child-process extraction covers asynchronous node:child_process creation, literal argv/env/stdio options, exit/error listeners, and kill signals.","Configuration extraction covers process.env, process.argv, node:fs reads, and direct logical defaults.","Event extraction covers EventEmitter-style literal registrations, removals, and dispatch candidates; dynamic names remain unknown.",Function fingerprints are static candidates; equal digests can remain ambiguous and do not prove behavioral equivalence.,Local data flow does not claim control-flow-sensitive reaching definitions or arbitrary dynamic property resolution.,"Promise ownership covers explicit unshadowed Promise construction, static factories, aggregation, chaining, and await syntax only.","Request extraction covers fetch, WebSocket, node:http/node:https construction, direct option fields, and exact local response consumers.",Resource extraction covers built-in filesystem/network acquisition and exact local close/destroy/end handles.,The semantic graph contains static syntax observations and conservative relationship candidates; it does not claim runtime execution.,"Timer extraction covers global or node:timers scheduling and exact local-handle cancellation."
+    graph_id: jsrg_22890ea978ecd6628b399ee4ecb05c041bfc88173da7949ecbd898bdf1b13cbd
+  route_inventory:
+    inventory_id: "jsri:8c1b691a08d5f931f465b7b760034b51b69124b6e781aa58a666b0ed060815f9"
+    source_manifest_sha256: df01b6421317498d006b01866183e9ef7aa96ef62ad7058418ff64005030aa5a
+    sources[1]{id,key,path,url,sha256,container_sha256,status,reported_route_capacity,reason,base_path}:
+      "jss:84a2b3baaa4245cd656dc34569950408",index.js,index.js,null,1d5d2ecfe09a04284d0b577c9fbaca7727884d5de1b6617c6dd2a8f0966cf30b,f4206c8ac51e420cbb03a19fc1dcebafaa3187dfae6e906d822083475769b932,complete,null,null,null
+    routes: []
+    occurrences: []
+    unknowns: []
+    coverage:
+      scope: provided-code-sources
+      source_parsing: complete
+      candidate_enumeration: complete
+      application_routes: unknown
+    statistics:
+      sources_seen: 1
+      sources_retained: 1
+      route_patterns: 0
+      occurrences: 0
+      unanchored_literals_excluded: 0
+    capacity: null
+    limitations[4]: "Routes are static candidates from the provided code sources. Reachability, permissions, server-only routes and the complete application route set are unverified.",Pattern IDs are exact path identities within this inventory. Occurrence and source IDs retain source/content identity and precise syntax ranges; metadata-only discoveries have no AST range.,System classification is a path-name heuristic. Asset URL prefixes can differ from routing bases; inferred prefixes retain the original unprefixed path.,Unbound path strings require a top-level segment supported by structural routes or navigation candidates. Unknown or missing source facts do not establish route absence.
+confidence: derived
+authority: shipped-artifact
+environment: null
+limitations[5]: CommonJS and ESM binding relationships were recovered from inert syntax and resolved only within the inventoried artifact container.,JavaScript and HTML were parsed as inert text; bundle bootstrap code was never executed.,"Static imports, entrypoints, workers, endpoints, and storage relationships do not prove runtime execution.",Static paths and relationships may remain unresolved when expressions are dynamic or obfuscated.,Webpack/Rspack factories were recovered from AST literals; REA did not invoke push handlers or bundle bootstrap code.
+relationship_coverage: null
+locations[1]{kind,path}:
+  artifact-path,artifact-root
+evidence_links: []
