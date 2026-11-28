@@ -68,9 +68,9 @@ describe("sanitize", () => {
 
   test("ASAR: a kept entry with an enclave-like name is reported as a suspect and stays in the archive", () => {
     const pad = "a".repeat(256);
-    const shards = Array.from({ length: 120 }, (_, i) => ({ path: `enclave/shards/ring0-${pad}_${i}.json`, node: {}, data: Buffer.from("{}") }));
+    const shards = Array.from({ length: 120 }, (_, i) => ({ path: `enclave/shards/ring0-${pad}_${i}.json`, node: { pad: "x".repeat(140 * 1024) } as never, data: Buffer.from("{}") }));
     const src = join(tmp, "suspect.asar");
-    writeFileSync(src, buildAsar([{ path: "main.js", node: {}, data: Buffer.from("1") }, { path: "enclave/keys.json", node: {}, data: Buffer.from('{"k":1}') }, ...shards]));
+    writeFileSync(src, buildAsar([{ path: "main.js", node: {}, data: Buffer.from('require("./enclave/keys.json")') }, { path: "enclave/keys.json", node: {}, data: Buffer.from('{"k":1}') }, ...shards]));
     const r = sanitize(src, join(tmp, "out2"));
     expect(r.suspects).toEqual(["enclave/keys.json"]);
     const out = openAsar(join(tmp, "out2", "suspect.asar"));
