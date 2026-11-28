@@ -4,6 +4,10 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and u
 
 ## [Unreleased]
 
+### Removed
+
+- `fence.ts` no longer tells the agent to run ReClarity after a tool result that names a limit (refs #52). Before: `FAIL budget exceeded for bundle size (webpack performance budget)` in a Bash result of `npm test` gave "This looks like a capacity limit, not a result" and a `run.ts` command. After: the fence prints nothing for that text. It flags planted text only, in results and in the `error` text of a failed call. The `CAPACITY` pattern and the rebuild of the failed `rea` call are deleted. Only a REA call can start ReClarity.
+
 ### Fixed
 
 - ASAR flood: the drop rule no longer reads a path length BLA sets (refs #57). BLA 3.6.1 kept 10,000 of 48,000 flood entries by giving them paths of 195 to 199 chars under the 200-char rule. With the header over REA's 16 MiB limit, the cleaned copy now drops every entry under a directory that holds 100 or more entries, that no file of a kept directory names and that holds no platform name (`package.json`, `__init__.py`, `node_modules`); the repeated-byte groups of #40 get the same platform guard, so 100 or more equal small real files (`__init__.py`, `{"type":"commonjs"}`) stay. On the 3.6.1 release sample: 48,005 entries, 20,006,293 B header, 38,000 dropped before; 48,000 dropped now, 5 kept byte for byte, header 1309 B, and the copy runs the same as the plain and the hardened archive in Electron 45.5.0 (window title and page text).

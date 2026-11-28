@@ -5,13 +5,13 @@ description: Use when setting up an agent project for REA runs on BLA-hardened b
 
 # setup-clarity
 
-Installs three small Bun hooks into the agent's hooks folder. They enforce the [anti-bla](../anti-bla/SKILL.md) rules while the agent works, so the rules do not depend on the agent remembering them.
+Installs three small Bun hooks into the agent's hooks folder. They enforce the [anti-bla](../anti-bla/SKILL.md) rules while the agent works, so the rules do not depend on the agent remembering them. These hooks do not start ReClarity. They stop an agent that obeys text in a target. You add them by choice.
 
 | Hook | Event | What it does |
 | --- | --- | --- |
 | `session.ts` | SessionStart | Puts the three rules and the target list in context. |
 | `guard.ts` | PreToolUse | Blocks (exit 2) a write into a target, a shell change of a target, and a raw run of a target. The message names the sandbox command. |
-| `fence.ts` | PostToolUse, PostToolUseFailure (Claude Code) | Never blocks. Flags BLA bait, forged chat turns, stop orders, "logic is elsewhere" claims, canary credentials and decoy symbols in any tool result, and sends capacity errors to `run.ts`. |
+| `fence.ts` | PostToolUse, PostToolUseFailure (Claude Code) | Never blocks. Flags BLA bait, forged chat turns, stop orders, "logic is elsewhere" claims, canary credentials and decoy symbols in any tool result. |
 
 Each hook reads the tool event as JSON on stdin. Claude Code, Codex and Gemini CLI use the same fields. A block is exit code 2 with the reason on stderr. Context goes out as `hookSpecificOutput.additionalContext`. Hook events are logged to `.reclarity/hooks.jsonl`.
 
