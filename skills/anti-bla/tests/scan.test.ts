@@ -2,6 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { buildAsar } from "../scripts/lib/asar.ts";
 import { scan, type ScanReport } from "../scripts/scan.ts";
 import { FIXTURES, floodAsar, fuseBinary } from "./fixtures/make.ts";
 
@@ -52,6 +53,16 @@ describe("scan", () => {
     const f = join(tmp, "few.asar");
     writeFileSync(f, floodAsar(5));
     expect(ids(scan(f))).not.toContain("asar_header_flood");
+  });
+
+  test("an ASAR header over REA's 16 MiB limit is not a finding when no entry has the flood shape (#51)", () => {
+    const f = join(tmp, "big-header.asar");
+    const name = "a".repeat(172_000);
+    // 99 entries: below FLOOD_MIN, so the count rule of the flood (#57) does not fire and only the header size is over the limit
+    const asar = buildAsar(Array.from({ length: 99 }, (_, i) => ({ path: `data/${name}_${i}.txt`, node: {}, data: Buffer.from(String(i).padEnd(300, "x")) })));
+    expect(asar.readUInt32LE(12)).toBeGreaterThan(16 * 1024 * 1024);
+    writeFileSync(f, asar);
+    expect(scan(f).score).toBe(0);
   });
 
   test("fuse decoys: 0x39 wire byte, real block ignored", () => {

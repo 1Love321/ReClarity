@@ -43,7 +43,7 @@ describe("ASAR flood rule", () => {
     hard.close();
     out.close();
     const sr = scan(src);
-    expect(sr.findings.find((f) => f.id === "asar_header_flood")!.count).toBe(361); // 360 flood entries plus the oversize-header line
+    expect(sr.findings.find((f) => f.id === "asar_header_flood")!.count).toBe(360); // the flood entries; the header size alone adds no count (refs #51)
     expect(sr.findings.find((f) => f.id === "asar_header_flood")!.where[0]).toBe(`${src}: 360 flood entries`);
   });
 
