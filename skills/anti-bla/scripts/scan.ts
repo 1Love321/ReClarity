@@ -25,17 +25,63 @@ import { readZip } from "./lib/zip.ts";
 export const BLA_VERSION = "3.2.2";
 export const REA_ASAR_DEFAULT_HEADER = 16 * 1024 * 1024;
 export const FLOOD_MIN = 100;
-/** BLA flood entry: path of 200+ chars, body of 256 bytes or less. */
+/** Platform contract names: Node reads `package.json` in each directory it resolves a module in and resolves bare requires into `node_modules`; Python reads `__init__.py` in each package directory. The platform sets these names, not BLA, so no flood rule drops them. */
+const PLATFORM_NAME: Record<string, true> = { "package.json": true, "__init__.py": true, "node_modules": true };
+/** The same platform guard for both flood rules (#57): a path that touches a platform name stays. */
+const platformNamed = (path: string): boolean => path.split("/").some((p) => Object.hasOwn(PLATFORM_NAME, p));
+/** Extraction skip only (`runtime-guard.ts` keeps such files out of its sandbox copy of an original archive): a tiny entry with a very long path. The flood decision itself is `floodEntries`, which reads no BLA-set length (refs #57). */
 export const isFloodEntry = (f: { path: string; node: { size?: number } }): boolean => f.path.length >= 200 && (f.node.size ?? 0) <= 256;
 
-/** Entries to drop from an ASAR: long-path tiny ones, and, when the header is over REA's limit, tiny entries whose size and bytes repeat FLOOD_MIN times or more (`groups`, one per repeated content). */
-export function floodEntries<T extends { path: string; node: { size?: number; unpacked?: boolean; link?: string } }>(files: T[], headerBytes: number, read: (f: T) => Buffer): { entries: T[]; groups: T[][] } {
-  const out = new Set(files.filter(isFloodEntry));
+/** Entries to drop from an ASAR when the header is over REA's limit: every entry under a directory that holds FLOOD_MIN entries or more, that no file of a directory that stays names and that holds no platform name (the #57 shape: many small entries, distinct bodies, any path length), and tiny entries (256 B or less) whose size and bytes repeat FLOOD_MIN times or more (`groups`, one per repeated content, refs #40). Path lengths, body sizes and file names are BLA's; the rule reads none of them as a limit: the count is ours, the 16 MiB gate is REA's, the kept names are the platform's. `subtrees` lists the top dropped directories for the report. */
+export function floodEntries<T extends { path: string; node: { size?: number; unpacked?: boolean; link?: string } }>(files: T[], headerBytes: number, read: (f: T) => Buffer): { entries: T[]; groups: T[][]; subtrees: { dir: string; count: number }[] } {
+  const out = new Set<T>();
   const repeated: T[][] = [];
+  const subtrees: { dir: string; count: number }[] = [];
   if (headerBytes > REA_ASAR_DEFAULT_HEADER) {
+    const under = new Map<string, T[]>();
+    const own = new Map<string, T[]>();
+    for (const f of files) {
+      const parts = f.path.split("/");
+      parts.pop();
+      for (let i = 1; i <= parts.length; i++) {
+        const d = parts.slice(0, i).join("/");
+        const g = under.get(d);
+        if (g) g.push(f);
+        else under.set(d, [f]);
+      }
+      const p = parts.join("/");
+      const o = own.get(p);
+      if (o) o.push(f);
+      else own.set(p, [f]);
+    }
+    const candidate = new Set([...under].filter(([, g]) => g.length >= FLOOD_MIN && !g.some((f) => platformNamed(f.path))).map(([d]) => d));
+    // A directory is named when a file of a directory that stays holds its path. The search starts with the files outside every candidate and adds the files of each candidate it names, so a file of a dropped tree cannot save another one.
+    const bytes = new Map<T, Buffer>();
+    const named = new Set<string>();
+    let pending = files.filter((f) => !candidate.has(f.path.slice(0, Math.max(0, f.path.lastIndexOf("/")))));
+    while (pending.length) {
+      const next: T[] = [];
+      for (const f of pending) {
+        if ((f.node.size ?? 0) > MAX_JS) continue;
+        let b = bytes.get(f);
+        if (!b) bytes.set(f, (b = read(f)));
+        for (const d of candidate) {
+          if (named.has(d) || !b.includes(d)) continue;
+          named.add(d);
+          next.push(...(own.get(d) ?? []));
+        }
+      }
+      pending = next;
+    }
+    const fired = [...candidate].filter((d) => !named.has(d));
+    for (const d of fired.filter((d) => !fired.some((p) => p !== d && d.startsWith(p + "/")))) {
+      const g = under.get(d)!;
+      for (const f of g) out.add(f);
+      subtrees.push({ dir: d, count: g.length });
+    }
     const groups = new Map<string, T[]>();
     for (const f of files) {
-      if ((f.node.size ?? 0) > 256 || f.node.unpacked || f.node.link !== undefined) continue;
+      if ((f.node.size ?? 0) > 256 || f.node.unpacked || f.node.link !== undefined || platformNamed(f.path)) continue;
       const key = `${f.node.size ?? 0}:${read(f).toString("latin1")}`;
       const g = groups.get(key);
       if (g) g.push(f);
@@ -46,7 +92,7 @@ export function floodEntries<T extends { path: string; node: { size?: number; un
       g.forEach((f) => out.add(f));
     }
   }
-  return { entries: [...out], groups: repeated };
+  return { entries: [...out], groups: repeated, subtrees };
 }
 
 export interface Finding {
@@ -289,7 +335,7 @@ function scanAsar(path: string, acc: Acc): void {
   const asar = openAsar(path);
   try {
     const flood = floodEntries(asar.files, asar.headerBytes, (f) => asar.read(f)).entries;
-    if (flood.length >= FLOOD_MIN) acc.add("asar_header_flood", `${path}: ${flood.length} tiny flood entries`, flood.length);
+    if (flood.length >= FLOOD_MIN) acc.add("asar_header_flood", `${path}: ${flood.length} flood entries`, flood.length);
     if (asar.headerBytes > REA_ASAR_DEFAULT_HEADER) acc.add("asar_header_flood", `${path}: header ${asar.headerBytes} B > 16 MiB`);
     let jsCount = 0;
     for (const f of asar.files) {

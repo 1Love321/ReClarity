@@ -9,7 +9,7 @@ import { SENTINEL } from "../../scripts/lib/fuses.ts";
 export const FIXTURES = import.meta.dir;
 export const readFixture = (name: string): Buffer => readFileSync(join(FIXTURES, name));
 
-/** ASAR with the app files plus `decoys` long-path tiny "enclave shard" entries. */
+/** ASAR with the app files plus `decoys` "enclave shard" entries under one directory, with a header over REA's 16 MiB limit (the cleaner cuts only when REA refuses the archive as it is). */
 export function floodAsar(decoys = 150): Buffer {
   const pad = "a".repeat(256);
   const real = [
@@ -18,7 +18,7 @@ export function floodAsar(decoys = 150): Buffer {
   ];
   const shards = Array.from({ length: decoys }, (_, i) => ({
     path: `enclave/shards/ring0-slot-a3e-${pad}_${i}.json`,
-    node: {},
+    node: { pad: "x".repeat(112 * 1024) } as never,
     data: Buffer.from(JSON.stringify({ shardId: i, enclaveCid: 16, attestationHash: "259b4b5f", delegated: true })),
   }));
   return buildAsar([...real, ...shards]);
