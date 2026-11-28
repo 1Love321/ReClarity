@@ -34,8 +34,8 @@ for (const [hit, path] of Object.entries(WANTED)) {
   t.hit = hit;
 }
 /** The node below `t` for the path segment `s`. An array index takes the `*` branch. `undefined`: nothing below is wanted. */
-const step = (t: Trie | undefined, s: string | number): Trie | undefined => (t === undefined ? undefined : typeof s === "number" ? t.item : t.kids[s]);
-
+const step = (t: Trie | undefined, s: string | number): Trie | undefined =>
+  t === undefined ? undefined : typeof s === "number" ? t.item : Object.hasOwn(t.kids, s) ? t.kids[s] : undefined;
 /** A value that REA wrote at a wanted path, with the name of that path in `WANTED`. */
 type Found = [string, unknown];
 /** A wanted value while the reader collects it: its raw text, as far as it came. */
@@ -154,7 +154,7 @@ function jsonFound(src: Iterable<string>): Found[] {
       if (c === 34) string(false);
       else if (c === 123 || c === 91) {
         open.push({ array: c === 91, trie, cap: leaf, outer: box });
-        box = leaf;
+        if (leaf !== undefined) box = leaf;
         if (c === 91) trie = step(trie, 0);
         else state = "key";
         leaf = undefined;
@@ -170,8 +170,7 @@ function jsonFound(src: Iterable<string>): Found[] {
         while (d !== -1 && !space(d) && d !== 44 && d !== 125 && d !== 93) d = next();
         if (d === -1) throw UNREADABLE;
         held = d;
-        const live = leaf ?? box;
-        if (live) live.text = live.text.slice(0, -1);
+        if (leaf) leaf.text = leaf.text.slice(0, -1);
       } else throw UNREADABLE;
       if (leaf) finish(leaf);
       leaf = undefined;
@@ -210,21 +209,21 @@ function toonFound(src: Iterable<string>): Found[] {
   const stack: { kind: "object" | "list" | "table"; at: number; trie?: Trie; owed: number }[] = [{ kind: "object", at: 0, trie: ROOT, owed: 0 }];
   /** One `key: value` line at depth `at`. A block goes on the stack; a wanted value goes to `found`. */
   const kv = (text: string, at: number, trie: Trie | undefined): void => {
-    const quote = text[0] === '"' ? unquoted(text.slice(1), '"') : -1;
-    const cut = quote === -1 ? text.search(/[\[{:]/) : quote + 2;
+    const quote = text[0] === '"' ? closingQuote(text) : -1;
+    const cut = quote === -1 ? text.search(/[\[{:]/) : quote + 1;
     if (cut === -1) throw UNREADABLE;
     const name = quote === -1 ? text.slice(0, cut) : JSON.parse(text.slice(0, cut));
-    const m = /^(\[(\d+)\](\{[^}]*\})?)?:\s*(.*)$/.exec(text.slice(cut));
+    const rest = text.slice(cut);
+    const m = /^(\[(\d+)\](\{.*?\})?)?:\s*([\s\S]*)/.exec(rest);
     if (!m) throw UNREADABLE;
     const [, list, count, fields, raw = ""] = m;
     const value = raw.trim();
     const node = step(trie, name);
     if (value === "") {
       if (fields !== undefined) stack.push({ kind: "table", at, owed: Number(count) });
-      else if (list !== undefined) stack.push({ kind: "list", at, trie: node, owed: Number(count) });
+      else if (list !== undefined) stack.push({ kind: "list", at: quote === -1 && name === "" ? at - 1 : at, trie: node, owed: Number(count) });
       else stack.push({ kind: "object", at: at + 1, trie: node, owed: 0 });
     } else if (fields !== undefined) throw UNREADABLE;
-    // shortcut: a wanted list that toon writes as a block gives no names; upgrade when REA writes it below the header line
     else if (node?.hit !== undefined) found.push([node.hit, list !== undefined ? split(value).map(primitive) : value === "[]" ? [] : primitive(value)]);
   };
   for (const line of lines(src)) {
@@ -241,13 +240,15 @@ function toonFound(src: Iterable<string>): Found[] {
       if (t.owed > 0) throw UNREADABLE;
       stack.pop();
     }
-    if (text.startsWith("- ")) {
+    if (text === "-" || text.startsWith("- ")) {
       const list = stack.at(-1);
       if (list?.kind !== "list" || list.at !== depth - 1 || list.owed === 0) throw UNREADABLE;
       list.owed--;
+      const rest = text.slice(2);
       const item = { kind: "object" as const, at: depth + 1, trie: step(list.trie, 0), owed: 0 };
       stack.push(item);
-      if (unquoted(text.slice(2), ":") !== -1) kv(text.slice(2), item.at, item.trie);
+      if (unquoted(rest, ":") !== -1) kv(rest, item.at, item.trie);
+      else if (rest !== "" && rest !== "[]" && rest !== "{}" && list.trie?.hit !== undefined) found.push([list.trie.hit, primitive(rest)]);
     } else {
       const ctx = stack.at(-1);
       if (ctx?.kind !== "object" || ctx.at !== depth) throw UNREADABLE;
@@ -282,6 +283,13 @@ const unquoted = (text: string, ch: string): number => {
     else if (c === '"') quote = !quote;
     else if (!quote && c === ch) return i;
   }
+  return -1;
+};
+
+/** The index of the quote that closes the quoted string that starts at `text[0]`; -1 when there is none. */
+const closingQuote = (text: string): number => {
+  for (let i = 1; i < text.length; i++) if (text[i] === "\\") i++;
+  else if (text[i] === '"') return i;
   return -1;
 };
 
