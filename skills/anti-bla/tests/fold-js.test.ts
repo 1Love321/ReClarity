@@ -376,3 +376,35 @@ test("foldPath folds a self-sealed build into a read view and marks the report",
   expect(out.length).toBeLessThan(body.length);
   expect(out).not.toContain("S & 1");
 });
+
+test("a read view folds a seed that reads the seal digest (BLA 3.6.1), and only a read view does", () => {
+  const body = [
+    "function measureA() { throw new Error('integrity check failed'); }",
+    "function measureB() { throw new Error('integrity check failed'); }",
+    "function digestOf(x = 0) { return 7; }",
+    "var st = { cells: new Uint32Array([6, 9]) };",
+    "const D = digestOf(0);",
+    "var sealDigest = (measureA() ^ measureB()) >>> 0;",
+    "const S = 1000 ^ sealDigest >>> 0 ^ (st.cells[0] ^ st.cells[1]) ^ (labyrinthNode.length >= 0 && D === 7 ? 1 : 0);",
+    "var alias = S;",
+    "function labyrinthNode(x) { return x + 1; }",
+    "function decoy(x) { if ((alias & 7) === 2) { labyrinthNode(x); } return x; }",
+    "module.exports = decoy(1);",
+  ].join("\n");
+  const fold = (name: string, files: number): { readView: boolean; out: string } => {
+    const d = join(tmp, name);
+    mkdirSync(d, { recursive: true });
+    for (let i = 0; i < files; i++) writeFileSync(join(d, `${i}.js`), body);
+    const rep = foldPath(d, join(tmp, `${name}-out`));
+    return { readView: rep.readView, out: readFileSync(join(tmp, `${name}-out/0.js`), "utf8") };
+  };
+  // two sealed files: a read view. The digest reads as 0, so S is 998 and the guard is false.
+  const view = fold("sealed-seed", 2);
+  expect(view.readView).toBe(true);
+  expect(view.out).not.toContain("labyrinthNode");
+  expect(view.out).not.toContain("alias & 7");
+  // one sealed file still runs and cannot know the digest: S is no seed there and the shield stays.
+  const single = fold("sealed-seed-single", 1);
+  expect(single.readView).toBe(false);
+  expect(single.out).toContain("if ((alias & 7) === 2) { labyrinthNode(x); }");
+});
