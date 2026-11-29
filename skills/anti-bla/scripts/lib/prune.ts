@@ -88,7 +88,7 @@ export function pure(n: AnyNode | null | undefined): boolean {
 const SAFE_GLOBALS = new Set(["Math", "Number", "String", "Array", "Object", "parseInt", "parseFloat", "undefined", "NaN", "Infinity"]);
 
 /** Initializer that reads only its own locals and plain builtins: building it has no outside effect. */
-function selfContained(n: AnyNode | null | undefined): boolean {
+export function selfContained(n: AnyNode | null | undefined): boolean {
   if (!n) return true;
   const local = declaredIn(n);
   let ok = true;

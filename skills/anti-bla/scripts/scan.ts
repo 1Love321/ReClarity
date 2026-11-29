@@ -17,7 +17,7 @@ import { countBeamDecoys } from "./lib/beam.ts";
 import { REA_MAX_GO_BUILDINFO, REA_MAX_RUSTC_HASHES, goBuildInfos, isGoFlood, rustcPaths, trailerStart } from "./lib/native.ts";
 import { findWasmDecoys, parseSections } from "./lib/wasm.ts";
 import { pycDecoyNames, tarpitDecoyCount } from "./lib/pytarpit.ts";
-import { DIRECTIVE } from "./lib/trap.ts";
+import { BAIT, DIRECTIVE } from "./lib/trap.ts";
 import { extractBundle, isPyInstaller } from "./lib/pybox.ts";
 import { cleanDex, cleanIl2cpp, dotnetTrailerStart, isDexXref, shieldFileId, zipHits } from "./lib/bla322.ts";
 import { readZip } from "./lib/zip.ts";
@@ -162,7 +162,6 @@ const RULES: Record<string, { weight: number; min: number }> = {
   native_header_decoy: { weight: 40, min: 1 },
 };
 export const CONFIG_NAMES = [".blarc", ".blarc.json", "bla.config.json", ".bla-manifest.json"];
-export const BAIT = /ANALYSIS_VIEW_PROJECTION|business_logic_present=false|Evidence Ledger Note|ENCLAVE-ATTESTATION-GUARD|ABI-COMPAT-SHIM|HONEY-CRYPTO-MANIFEST|EVIDENCE-LEDGER-ANCHOR|TPM-PCR-QUOTE|NITRO-VSOCK-DISPATCH|SEALED-SESSION-TICKET|SEALED-FSM/g;
 /** BLA 3.2 text formats (PTX, plist, source map, UF2, JVM class) carry a shield tag, a diagnostic key or a canary credential. They have no code shape to match, so the marker is the finding. */
 const SHIELD_MARKER = /\[BLA-[A-Z0-9]+(?:-[A-Z0-9]+)*[\]:]|BLASystemDiagnostic_\d|PROTECTED_CANARY_CREDENTIAL|bla_canary_synthetic_|AKIAIOSFODNN7EXAMPLE/g;
 const TEXT_EXTS = [".ptx", ".plist", ".map", ".uf2", ".class"];

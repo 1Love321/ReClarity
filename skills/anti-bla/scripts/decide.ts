@@ -224,6 +224,7 @@ export function cleanCopy(target: string, work: string, tag: string, withCoverag
   mkdirSync(join(work, `${tag}-clean`), { recursive: true });
   const fold = foldPath(sanitized, folded);
   notes.push(...fold.notes);
+  for (const t of fold.liveText) notes.push(`${t.path}: ${t.count} ${t.kind} left in code that may run (not proven dead, kept)`);
   if (!withCoverage) return { path: folded, sanitized, folded, fold, reaEnv };
   const quarantined = join(work, `${tag}-quarantine`);
   const report = coverage(folded);

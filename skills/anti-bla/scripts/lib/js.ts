@@ -1,15 +1,17 @@
 // Shared JS helpers: parse, walk, seed discovery and a tiny pure evaluator.
 // BLA (3.1.0 to 3.2.2) hides its traps behind "seed" constants. A predicate that gives the
 // same answer for every value the seed can hold is opaque and safe to fold.
-import { parse, type AnyNode, type Expression, type Node, type Program } from "acorn";
+import { parse, type AnyNode, type Comment, type Expression, type Node, type Program } from "acorn";
 
 export type { AnyNode, Expression, Program };
 
-export function parseJs(src: string): Program {
-  const o = { ecmaVersion: "latest", allowHashBang: true, allowReturnOutsideFunction: true } as const;
+/** Parse as a script, else as a module. Pass `comments` to collect the comments. */
+export function parseJs(src: string, comments?: Comment[]): Program {
+  const o = { ecmaVersion: "latest", allowHashBang: true, allowReturnOutsideFunction: true, onComment: comments } as const;
   try {
     return parse(src, { ...o, sourceType: "script" });
   } catch {
+    if (comments) comments.length = 0;
     return parse(src, { ...o, sourceType: "module" });
   }
 }
