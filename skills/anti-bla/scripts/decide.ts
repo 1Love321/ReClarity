@@ -300,9 +300,10 @@ export function decide(target: string, rea: ReaResult, opts: { work: string; cov
       } else d.notes.push("The fold removed nothing. REA reads the original.");
       return d;
     };
-    if (drift.length) return sealedView(makeCopy(), `a copy of the program with one added newline at the end of each JS file runs differently (${drift.join(", ")}). The program checks its own bytes.`);
     const c = makeCopy();
+    if (drift.length) return sealedView(c, `a copy of the program with one added newline at the end of each JS file runs differently (${drift.join(", ")}). The program checks its own bytes.${c.fold.sidecarSealed ? " The entry file also carries the sidecar seal: it hashes its sibling files at run time." : ""}`);
     if (c.fold.selfSealed) return sealedView(c, "two or more JS files carry the self-seal check.");
+    if (c.fold.sidecarSealed) return sealedView(c, "the entry file carries the sidecar seal: it hashes its sibling files at run time, and a clean copy that changed one of them does not run.");
     const [[fb, fa], [bb, ba]] = [d.proof.files, d.proof.bytes];
     if (fa >= fb && ba >= bb) {
       d.notes.push(`key 2 off: the clean copy lost no bytes and no entries (${bb} B in ${fb} files, as the original), so the cause of the limit is not proven. REA reads the original.`);

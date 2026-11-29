@@ -14,6 +14,32 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and u
 - Self-sealed builds get a folded copy for REA to read (refs #58, closes #58). Before: `fold-js.ts` folded nothing when two or more JS files carried the `--self-seal` check, and the s4all build (`--self-seal --llm-directives --weave-decoys`) stayed at 694,173 B. After: `fold-js.ts` folds the copy and the report carries `readView: true` with a note; `decide.ts` gives the verdict `sealed` with `readView: true` and `run.ts` sets `prepared` to the copy (when the copy lost bytes or entries; else REA reads the original). The copy is a read view: it does not run, because the seal fails when any byte changes. This covers the text check of `fold-js` and the newline probe of `decide.ts`. The original is never written. `run.ts` does not run REA a second time on a read view; give REA the path in `prepared`.
 - A read view folds the seed that reads the seal digest, so the three exhaustion shields go (refs #78, closes #78). Before, a BLA 3.6.1 build with `--self-seal` kept all of them in the copy: 168 BPE token amplifier markers, 80 call-graph labyrinth nodes and 2 regex-worker magnets, with scan score 80 (ESM and CJS, with and without `--sidecar-entangle`). The seed `const S = L ^ seal >>> 0 ^ (check ? 1 : 0)` reads a digest that a call computes at run time, so `findSeeds` could not evaluate it and 14 roots stayed alive. After, in a read view only, `findSeeds` accepts that seed and reads the seal digest as 0, so S is the number it holds in the build without the seal. On the four sealed fixtures the three markers go to 0, the score goes from 80 to 70, and the folded copy is 129,080 to 131,105 B (was 320,207 to 325,367 B). A build that is not sealed folds as before. The copy still does not run, and a literal that only the build computes from the digest shows as in the digest-0 build.
 
+### Fixed (sidecar-entangled builds)
+
+- A build hardened with `--sidecar-entangle` and no `--self-seal` gets a folded copy for REA to read (refs #79; the issue names BLA 3.4.0 and later).
+  Its entry file carries the tag `scn1-<32 hex>` and hashes its sibling files at run time.
+  A clean copy that changed one of them throws `integrity binding mismatch`.
+  Before: `scan.ts` had no finding for the seal, and `fold-js.ts` reported `selfSealed: false, readView: false`.
+  After: `scan.ts` reports `sidecar_seal` (weight 25, 1 per JS file) for the tag or the error text.
+  `fold-js.ts` reports `sidecarSealed: true` and `readView: true` when one JS file carries the seal, and its note names the sidecar seal.
+  `decide.ts` gives the verdict `sealed` with `readView: true`, and `run.ts` sets `prepared` to the copy.
+  The original is never written.
+  A build without the seal scans, folds and reports as before.
+- Measured on BLA 3.6.1 with two builds of `bla harden . --seed m1 --sidecar-entangle`.
+  Build A hashes 5 siblings, and none is a JS file.
+  Before, `run.ts` gave `limited-real` and the note "key 2 off: the clean copy does not behave like the original (it exited with 1)".
+  After, it gives `sealed` with `sidecar_seal: 1`, and `prepared` is the copy (7,166,726 B to 106,915 B; `main.js` 171,360 B to 33,877 B).
+  Build B is the build from the steps of the issue (row 5 of the report for #63), and it hashes a JS file (`model.js`).
+  Before and after, `run.ts` gives `sealed` by the newline probe (7,332,639 B to 136,382 B; `main.js` 169,552 B to 33,193 B, `model.js` 167,721 B to 30,151 B).
+  The reason now also names the sidecar seal.
+- The clean copy does not run on either build: it exits with 1 and `integrity binding mismatch`.
+  The cleaning changed `model.wasm` (6,880,361 B to 553 B), `data.sqlite` (45,056 B to 12,288 B) and `model.safetensors` (9,824 B to 72 B), and the entry hashes them.
+  The hardened build prints `wasm 5`.
+- Limit, measured and not changed: the seal does not hash the entry file.
+  On build B with the 7 siblings byte-identical and only `main.js` folded, the copy runs and prints `wasm 5`, the output of the hardened build.
+  The report calls the copy a read view in that case too.
+  `docs/risks.md` has the row.
+
 ### Removed
 
 - `fence.ts` no longer tells the agent to run ReClarity after a tool result that names a limit (refs #52). Before: `FAIL budget exceeded for bundle size (webpack performance budget)` in a Bash result of `npm test` gave "This looks like a capacity limit, not a result" and a `run.ts` command. After: the fence prints nothing for that text. It flags planted text only, in results and in the `error` text of a failed call. The `CAPACITY` pattern and the rebuild of the failed `rea` call are deleted. Only a REA call can start ReClarity.

@@ -12,7 +12,7 @@ import { countStrongMarkers } from "./lib/guard-markers.ts";
 import { findModelDecoys } from "./lib/model.ts";
 import { countShieldRecords } from "./lib/pcap.ts";
 import { findHoney, isSqlite } from "./lib/sqlite.ts";
-import { findSeeds, opaqueValue, parseJs, walk, type AnyNode, type Program } from "./lib/js.ts";
+import { SIDECAR_SEAL, findSeeds, opaqueValue, parseJs, walk, type AnyNode, type Program } from "./lib/js.ts";
 import { countBeamDecoys } from "./lib/beam.ts";
 import { REA_MAX_GO_BUILDINFO, REA_MAX_RUSTC_HASHES, enclaveSections, goBuildInfos, isGoFlood, rustcPaths, trailerStart } from "./lib/native.ts";
 import { findWasmDecoys, parseSections } from "./lib/wasm.ts";
@@ -134,6 +134,7 @@ const RULES: Record<string, { weight: number; min: number }> = {
   keepalive_array: { weight: 10, min: 1 },
   decoy_ipc: { weight: 10, min: 1 },
   js_bla_name: { weight: 25, min: 1 },
+  sidecar_seal: { weight: 25, min: 1 },
   runtime_guard: { weight: 10, min: 1 },
   bait_text: { weight: 15, min: 1 },
   agent_directive: { weight: 15, min: 1 },
@@ -248,6 +249,7 @@ function scanJs(src: string, label: string, acc: Acc): void {
   acc.add("enclave_words", label, src.match(ENCLAVE)?.length ?? 0);
   acc.add("decoy_ipc", label, src.match(DECOY_IPC)?.length ?? 0);
   acc.add("js_bla_name", label, src.match(JS_BLA_NAME)?.length ?? 0);
+  acc.add("sidecar_seal", label, SIDECAR_SEAL.test(src) ? 1 : 0);
   acc.add("runtime_guard", label, countStrongMarkers(src));
   let ast: Program;
   try {
