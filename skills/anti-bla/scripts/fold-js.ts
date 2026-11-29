@@ -100,8 +100,10 @@ export interface FoldReport {
   files: { path: string; stats: FoldStats }[];
   /** Files left unfolded, with the reason. */
   notes: string[];
-  /** Two or more JS files carry the self-seal check: they hash each other's bytes at run time (BLA 3.2.1 and 3.5.9 samples), so any fold makes the build throw. Nothing is folded. A single sealed file folds and still runs (3.2.2 sample). shortcut: counts check text, does not prove the files hash each other. */
+  /** Two or more JS files carry the self-seal check: they hash each other's bytes at run time (BLA 3.2.1 and 3.5.9 samples), so any fold makes the build throw. The fold still runs on the copy, and the copy is a read view for REA: it does not run. A single sealed file folds and still runs (3.2.2 sample). shortcut: counts check text, does not prove the files hash each other. */
   selfSealed: boolean;
+  /** True when `selfSealed`: the folded copy is for reading only and will throw `integrity check failed` if run. */
+  readView: boolean;
 }
 
 const SEAL_MARKER = "integrity check failed";
@@ -125,7 +127,6 @@ function sealedFiles(src: string): number {
 }
 
 function tryFold(label: string, code: string, flag: SeedFlag, rep: FoldReport): FoldResult | undefined {
-  if (rep.selfSealed) return undefined;
   try {
     return foldJs(code, flag);
   } catch (e) {
@@ -185,8 +186,9 @@ function foldTree(src: string, dst: string, flag: SeedFlag, rep: FoldReport): vo
 }
 
 export function foldPath(src: string, dst: string, flag: SeedFlag = 1): FoldReport {
-  const rep: FoldReport = { tool: "anti-bla/fold-js", files: [], notes: [], selfSealed: sealedFiles(src) >= 2 };
-  if (rep.selfSealed) rep.notes.push(`${src}: self-sealed build, not folded (the seal hashes the file bytes at run time)`);
+  const rep: FoldReport = { tool: "anti-bla/fold-js", files: [], notes: [], selfSealed: false, readView: false };
+  rep.selfSealed = rep.readView = sealedFiles(src) >= 2;
+  if (rep.readView) rep.notes.push(`${src}: self-sealed build. The copy is a read view: it is folded for REA to read, and it does not run (the seal hashes the file bytes at run time).`);
   foldTree(src, dst, flag, rep);
   return rep;
 }

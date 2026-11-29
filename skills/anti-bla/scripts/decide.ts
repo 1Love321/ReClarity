@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
 // The verdict of one result of REA. Key 1: does the result of REA itself show a limit? Key 2: is the target proven
 // hardened? That proof is made in the sandbox: a clean copy of the program lost bytes or entries, and it behaves
-// like the original with nothing attached. A sealed build (one added newline in a copy breaks it) is reported before
-// anything is folded. Nothing here decides from names or text of the target.
+// like the original with nothing attached. A sealed build (one added newline in a copy breaks it) is reported as `sealed`;
+// its folded copy is a read view that does not run. Nothing here decides from names or text of the target.
 import { appendFileSync, closeSync, copyFileSync, cpSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readSync, realpathSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -14,6 +14,8 @@ import { diffChannels, extractAsar, runAlone, type AloneRun } from "./runtime-gu
 import { sanitize } from "./sanitize.ts";
 
 export type Verdict = "clear" | "limited-real" | "hardened" | "sealed";
+
+const READ_VIEW = "The clean copy is a read view: REA reads it, and it does not run (the seal fails if any byte changes).";
 
 /** One result of REA, as `run.ts` makes it. */
 export interface ReaResult {
@@ -43,8 +45,10 @@ export interface Proof {
 
 export interface Decision {
   verdict: Verdict;
-  /** Path REA reads next: `target`, or its clean copy when the verdict is `hardened`. */
+  /** Path REA reads next: `target`, or its clean copy when the verdict is `hardened` or `sealed`. */
   path: string;
+  /** Present when `path` is the clean copy of a `sealed` build: it is for reading only and does not run. */
+  readView?: true;
   /** Key 1. Left out when the result of REA shows no limit. */
   limit?: Limit;
   /** Key 2. Present when a clean copy was made. */
@@ -248,7 +252,7 @@ function proofOf(target: string, c: CleanCopy): Proof {
  * - `clear`: the result of REA shows no limit. REA reads the original; there is no clean copy.
  * - `limited-real`: REA hit a limit, and the target is not proven hardened. REA reads the original; the notes say why.
  * - `hardened`: the clean copy lost bytes or entries and behaves like the original. REA reads the copy.
- * - `sealed`: the program checks its own bytes. Nothing is folded; REA reads the original.
+ * - `sealed`: the program checks its own bytes. The folded copy is a read view (`readView`): REA reads it, and it does not run. If the fold removed nothing, REA reads the original.
  */
 export function decide(target: string, rea: ReaResult, opts: { work: string; coverage?: boolean }): Decision {
   const d: Decision = { verdict: "clear", path: target, env: {}, notes: [] };
@@ -275,22 +279,29 @@ export function decide(target: string, rea: ReaResult, opts: { work: string; cov
       d.notes.push(`key 2 off: the original does not run in the sandbox (${why(orig)}), so no clean copy can be proven. REA reads the original.`);
       return d;
     }
-    // the sealed check comes first: nothing is folded in a build that checks its own bytes
+    // the sealed check comes first: a build that checks its own bytes gets a read view, not a copy that runs
     const probe = withNewlines(a.root);
     scratch.push(probe);
     const drift = differ(orig, runAlone(probe, a.entry));
-    if (drift.length) {
+    const makeCopy = (): CleanCopy => {
+      const c = cleanCopy(target, opts.work, "a", !!opts.coverage, d.notes);
+      d.proof = proofOf(target, c);
+      return c;
+    };
+    const sealedView = (c: CleanCopy, why: string): Decision => {
       d.verdict = "sealed";
-      d.notes.push(`sealed: a copy of the program with one added newline at the end of each JS file runs differently (${drift.join(", ")}). The program checks its own bytes, so nothing is folded. REA reads the original.`);
+      d.notes.push(`sealed: ${why}`);
+      if (d.proof!.files[1] < d.proof!.files[0] || d.proof!.bytes[1] < d.proof!.bytes[0]) {
+        d.path = c.path;
+        d.env = c.reaEnv;
+        d.readView = true;
+        d.notes.push(READ_VIEW, `REA reads ${c.path}.`);
+      } else d.notes.push("The fold removed nothing. REA reads the original.");
       return d;
-    }
-    const c = cleanCopy(target, opts.work, "a", !!opts.coverage, d.notes);
-    d.proof = proofOf(target, c);
-    if (c.fold.selfSealed) {
-      d.verdict = "sealed";
-      d.notes.push("sealed: two or more JS files carry the self-seal check. Nothing is folded. REA reads the original.");
-      return d;
-    }
+    };
+    if (drift.length) return sealedView(makeCopy(), `a copy of the program with one added newline at the end of each JS file runs differently (${drift.join(", ")}). The program checks its own bytes.`);
+    const c = makeCopy();
+    if (c.fold.selfSealed) return sealedView(c, "two or more JS files carry the self-seal check.");
     const [[fb, fa], [bb, ba]] = [d.proof.files, d.proof.bytes];
     if (fa >= fb && ba >= bb) {
       d.notes.push(`key 2 off: the clean copy lost no bytes and no entries (${bb} B in ${fb} files, as the original), so the cause of the limit is not proven. REA reads the original.`);
@@ -317,6 +328,6 @@ export function decide(target: string, rea: ReaResult, opts: { work: string; cov
     return d;
   } finally {
     for (const p of scratch) rmSync(p, { recursive: true, force: true });
-    if (d.verdict !== "hardened") for (const x of copyParts("a")) rmSync(join(opts.work, x), { recursive: true, force: true });
+    if (d.verdict !== "hardened" && !d.readView) for (const x of copyParts("a")) rmSync(join(opts.work, x), { recursive: true, force: true });
   }
 }
