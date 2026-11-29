@@ -76,3 +76,43 @@ export function goBuildInfos(bytes: Buffer): GoBuildInfo[] {
 }
 
 export const isGoFlood = (g: GoBuildInfo): boolean => g.claimed > REA_MAX_GO_BUILDINFO || g.plantEnd >= 0;
+
+const ENCLAVE = Buffer.from(".enclave\0", "latin1");
+
+/** File ranges `[offset, size]` of the sections named `.enclave` that hold a byte other than zero: the code island BLA 3.4.3 maps into a PE and into an ELF shared library, with the fuse, rustc, Go and Dart decoys behind the code. Each range is cut to the end of the file. A section with no bytes in the file (ELF `SHT_NOBITS`, PE without raw data), one that is all zero (a cleaned copy) and a file whose section table cannot be read give none. */
+export function enclaveSections(b: Buffer): [number, number][] {
+  const out: [number, number][] = [];
+  const take = (offset: number, size: number): void => {
+    const len = Math.min(size, b.length - offset);
+    if (offset > 0 && len > 0 && b.subarray(offset, offset + len).some((v) => v !== 0)) out.push([offset, len]);
+  };
+  if (b.length >= 4 && b.readUInt32BE(0) === 0x7f454c46 && b[5] === 1 && (b[4] === 2 || b[4] === 1) && b.length >= (b[4] === 2 ? 64 : 52)) {
+    const wide = b[4] === 2;
+    const shoff = wide ? Number(b.readBigUInt64LE(40)) : b.readUInt32LE(32);
+    const entsize = b.readUInt16LE(wide ? 58 : 46);
+    const num = b.readUInt16LE(wide ? 60 : 48);
+    const strndx = b.readUInt16LE(wide ? 62 : 50);
+    const at = (i: number): number => shoff + i * entsize;
+    const offset = (i: number): number => (wide ? Number(b.readBigUInt64LE(at(i) + 24)) : b.readUInt32LE(at(i) + 16));
+    const size = (i: number): number => (wide ? Number(b.readBigUInt64LE(at(i) + 32)) : b.readUInt32LE(at(i) + 20));
+    // shortcut: no extended section numbering (`e_shnum` 0, `SHN_XINDEX`); BLA writes neither. Add it when a sample uses it.
+    if (entsize !== (wide ? 64 : 40) || !num || strndx >= num || at(num) > b.length || b.readUInt32LE(at(strndx) + 4) !== 3) return out;
+    const names = b.subarray(offset(strndx), offset(strndx) + size(strndx));
+    for (let i = 0; i < num; i++) {
+      if (names.subarray(b.readUInt32LE(at(i))).subarray(0, ENCLAVE.length).equals(ENCLAVE) && b.readUInt32LE(at(i) + 4) !== 8) take(offset(i), size(i));
+    }
+  } else if (b.length >= 0x40 && b[0] === 0x4d && b[1] === 0x5a) {
+    const pe = b.readUInt32LE(0x3c);
+    if (pe + 24 <= b.length && b.readUInt32LE(pe) === 0x00004550) {
+      const num = b.readUInt16LE(pe + 6);
+      const table = pe + 24 + b.readUInt16LE(pe + 20);
+      if (table + num * 40 <= b.length) {
+        for (let i = 0; i < num; i++) {
+          const s = table + i * 40;
+          if (b.subarray(s, s + 8).equals(ENCLAVE.subarray(0, 8))) take(b.readUInt32LE(s + 20), b.readUInt32LE(s + 16));
+        }
+      }
+    }
+  }
+  return out;
+}
