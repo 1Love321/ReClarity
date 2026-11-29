@@ -7,7 +7,9 @@ import { copyFileSync, cpSync, lstatSync, mkdirSync, readdirSync, readFileSync, 
 import { dirname, extname, join } from "node:path";
 import { buildAsar, openAsar, type OpenAsar } from "./lib/asar.ts";
 import { findSeeds, kids, opaqueValue, parseJs, type AnyNode, type Seed, type SeedFlag } from "./lib/js.ts";
+import { cutDeadText } from "./lib/dead-text.ts";
 import { pruneJs } from "./lib/prune.ts";
+import { lureCounts } from "./lib/trap.ts";
 
 export interface FoldStats {
   predicatesFolded: number;
@@ -16,11 +18,19 @@ export interface FoldStats {
   sinkCallsRemoved: number;
   /** BLA shadow-runtime statements cut: decorative init blocks and shadow-heap churn calls. */
   shadowRuntimeRemoved: number;
+  /** Cuts of bait text and forged agent turns in code that cannot run (see `lib/dead-text.ts`). */
+  deadTextRemoved: number;
   sourceMapStripped: boolean;
+}
+/** Bait text or forged agent turns left in code that may run, counted with the scan's detectors. */
+export interface LiveText {
+  kind: "bait_text" | "agent_directive";
+  count: number;
 }
 export interface FoldResult {
   code: string;
   stats: FoldStats;
+  liveText: LiveText[];
 }
 
 const literal = (v: string | number | boolean): string => (typeof v === "string" ? JSON.stringify(v) : typeof v === "number" && v < 0 ? `(${v})` : String(v));
@@ -75,30 +85,41 @@ function foldPass(src: string, seeds: Seed[], stats: FoldStats): string {
 }
 
 export function foldJs(src: string, seedFlag: SeedFlag = 1): FoldResult {
-  const stats: FoldStats = { predicatesFolded: 0, branchesDropped: 0, declarationsRemoved: 0, sinkCallsRemoved: 0, shadowRuntimeRemoved: 0, sourceMapStripped: false };
+  const stats: FoldStats = { predicatesFolded: 0, branchesDropped: 0, declarationsRemoved: 0, sinkCallsRemoved: 0, shadowRuntimeRemoved: 0, deadTextRemoved: 0, sourceMapStripped: false };
   const seeds = findSeeds(parseJs(src), seedFlag);
-  if (!seeds.length) return { code: src, stats };
+  if (!seeds.length) return { code: src, stats, liveText: [] };
   let code = foldPass(src, seeds, stats);
-  const pruned = pruneJs(code, findSeeds(parseJs(code), seedFlag));
-  code = pruned.code;
-  stats.declarationsRemoved = pruned.stats.declarationsRemoved;
-  stats.sinkCallsRemoved = pruned.stats.sinkCallsRemoved;
-  stats.shadowRuntimeRemoved = pruned.stats.shadowRuntimeRemoved;
+  // a dead-text cut can leave a top-level declaration unreached, so prune again until neither cuts
+  for (let again = true; again; ) {
+    const pruned = pruneJs(code, findSeeds(parseJs(code), seedFlag));
+    code = pruned.code;
+    stats.declarationsRemoved += pruned.stats.declarationsRemoved;
+    stats.sinkCallsRemoved += pruned.stats.sinkCallsRemoved;
+    stats.shadowRuntimeRemoved += pruned.stats.shadowRuntimeRemoved;
+    const dead = cutDeadText(code);
+    code = dead.code;
+    stats.deadTextRemoved += dead.removed;
+    again = dead.removed > 0;
+  }
   // the embedded map carries the original bait text and no longer matches the folded code
   const map = code.replace(/\n\/\/# sourceMappingURL=data:[^\n]*\s*$/, "\n");
   stats.sourceMapStripped = map !== code;
   code = map;
   parseJs(code); // never emit code that does not parse
-  return { code, stats };
+  return { code, stats, liveText: lureCounts(code) };
 }
 
 const isJs = (p: string) => [".js", ".cjs", ".mjs"].includes(extname(p));
 const isHtml = (p: string) => [".html", ".htm"].includes(extname(p).toLowerCase());
-const changed = (s: FoldStats): boolean => s.predicatesFolded + s.branchesDropped + s.declarationsRemoved + s.sinkCallsRemoved + s.shadowRuntimeRemoved > 0 || s.sourceMapStripped;
+const changed = (s: FoldStats): boolean => s.predicatesFolded + s.branchesDropped + s.declarationsRemoved + s.sinkCallsRemoved + s.shadowRuntimeRemoved + s.deadTextRemoved > 0 || s.sourceMapStripped;
+
+const mergeLive = (l: LiveText[]): LiveText[] => (["bait_text", "agent_directive"] as const).map((kind) => ({ kind, count: l.filter((x) => x.kind === kind).reduce((n, x) => n + x.count, 0) })).filter((x) => x.count > 0);
 
 export interface FoldReport {
   tool: "anti-bla/fold-js";
   files: { path: string; stats: FoldStats }[];
+  /** Bait text and forged agent turns that stay in the copy because they sit in code that may run. Dead-code text is cut and counted in `stats.deadTextRemoved`. */
+  liveText: (LiveText & { path: string })[];
   /** Files left unfolded, with the reason. */
   notes: string[];
   /** Two or more JS files carry the self-seal check: they hash each other's bytes at run time (BLA 3.2.1 and 3.5.9 samples), so any fold makes the build throw. The fold still runs on the copy, and the copy is a read view for REA: it does not run. A single sealed file folds and still runs (3.2.2 sample). shortcut: counts check text, does not prove the files hash each other. */
@@ -141,7 +162,8 @@ const JS_TYPE = /^(|module|text\/javascript|application\/javascript|text\/ecmasc
 
 /** Inline `<script>` bodies (no `src`, JS type) of an HTML page go through foldJs; every other byte stays. shortcut: a regex finds the tags, so `<script>` inside an HTML comment is read as a tag; use an HTML parser if that ever matters. */
 function foldHtml(label: string, html: string, flag: SeedFlag, rep: FoldReport): FoldResult | undefined {
-  const total: FoldStats = { predicatesFolded: 0, branchesDropped: 0, declarationsRemoved: 0, sinkCallsRemoved: 0, shadowRuntimeRemoved: 0, sourceMapStripped: false };
+  const total: FoldStats = { predicatesFolded: 0, branchesDropped: 0, declarationsRemoved: 0, sinkCallsRemoved: 0, shadowRuntimeRemoved: 0, deadTextRemoved: 0, sourceMapStripped: false };
+  const live: LiveText[] = [];
   let n = 0;
   const code = html.replace(SCRIPT, (tag, open: string, body: string, close: string) => {
     const type = /\btype\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i.exec(open);
@@ -153,10 +175,12 @@ function foldHtml(label: string, html: string, flag: SeedFlag, rep: FoldReport):
     total.declarationsRemoved += r.stats.declarationsRemoved;
     total.sinkCallsRemoved += r.stats.sinkCallsRemoved;
     total.shadowRuntimeRemoved += r.stats.shadowRuntimeRemoved;
+    total.deadTextRemoved += r.stats.deadTextRemoved;
     total.sourceMapStripped ||= r.stats.sourceMapStripped;
+    live.push(...r.liveText);
     return open + r.code + close;
   });
-  return changed(total) ? { code, stats: total } : undefined;
+  return changed(total) ? { code, stats: total, liveText: mergeLive(live) } : undefined;
 }
 
 /** Fold one source file by kind: JS as a whole, HTML by its inline scripts. */
@@ -187,6 +211,7 @@ function foldTree(src: string, dst: string, flag: SeedFlag, rep: FoldReport): vo
   if (extname(src) === ".asar") {
     let asar: OpenAsar | undefined;
     const folded: FoldReport["files"] = [];
+    const live: FoldReport["liveText"] = [];
     try {
       asar = openAsar(src);
       const entries = asar.files.map((f) => {
@@ -195,11 +220,13 @@ function foldTree(src: string, dst: string, flag: SeedFlag, rep: FoldReport): vo
         const r = foldSource(`${src}!${f.path}`, f.path, data.toString("utf8"), flag, rep);
         if (!r || !changed(r.stats)) return { path: f.path, node: f.node, data };
         folded.push({ path: `${src}!${f.path}`, stats: r.stats });
+        live.push(...r.liveText.map((t) => ({ path: `${src}!${f.path}`, ...t })));
         const { integrity: _stale, ...node } = f.node as typeof f.node & { integrity?: unknown };
         return { path: f.path, node, data: Buffer.from(r.code) };
       });
       writeFileSync(dst, buildAsar(entries));
       rep.files.push(...folded);
+      rep.liveText.push(...live);
     } catch (e) {
       rep.notes.push(`${src}: archive not folded, ${e instanceof Error ? e.message : String(e)}`);
       copyFileSync(src, dst);
@@ -210,12 +237,15 @@ function foldTree(src: string, dst: string, flag: SeedFlag, rep: FoldReport): vo
     const text = readFileSync(src, "utf8");
     const r = foldSource(src, src, text, flag, rep);
     writeFileSync(dst, r?.code ?? text);
-    if (r && changed(r.stats)) rep.files.push({ path: src, stats: r.stats });
+    if (r && changed(r.stats)) {
+      rep.files.push({ path: src, stats: r.stats });
+      rep.liveText.push(...r.liveText.map((t) => ({ path: src, ...t })));
+    }
   } else copyFileSync(src, dst);
 }
 
 export function foldPath(src: string, dst: string, flag: SeedFlag = 1): FoldReport {
-  const rep: FoldReport = { tool: "anti-bla/fold-js", files: [], notes: [], selfSealed: false, readView: false };
+  const rep: FoldReport = { tool: "anti-bla/fold-js", files: [], liveText: [], notes: [], selfSealed: false, readView: false };
   rep.selfSealed = rep.readView = sealedFiles(src) >= 2;
   if (rep.readView) rep.notes.push(`${src}: self-sealed build. The copy is a read view: it is folded for REA to read, and it does not run (the seal hashes the file bytes at run time).`);
   foldTree(src, dst, flag, rep);
