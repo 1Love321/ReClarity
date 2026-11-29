@@ -4,6 +4,19 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and u
 
 ## [Unreleased]
 
+### Fixed (text formats of BLA 3.2 and later)
+
+- `sanitize.ts` cleans a source map, an Apple plist, a PTX file, a UF2 file, a JVM class file and a `.pyc` honey trailer of `u` records, or says "reported, not cleaned" (refs #81). Before, each of these was found by `scan.ts` and copied unchanged, so each scored 20 to 60 after the clean.
+- Source map: a bait map (valid v3 JSON, lure text or a shield marker, an enclave source name) becomes `{"version":3,"sources":[],"mappings":""}`, and the `//# sourceMappingURL=` line that names it is dropped from the JS file of the same tree. Any other map and line stay.
+- Plist: the keys `BLAEnclave*`, `BLACanary*`, `BLATransport*` and `BLASystem*` and their scalar values are dropped from an XML plist. A key with a dict or array value stays and the action says so.
+- PTX: the trailer from the `// [BLA-PTX-SHIELD]` line is cut when it holds only comments and `bla_tarpit_kernel_*` entries.
+- UF2: the blocks with flag `not-main-flash` that start with `[BLA-UF2-SHIELD]` are dropped; the other blocks stay byte for byte.
+- JVM class: each constant-pool Utf8 entry that nothing uses is emptied and the `BlaEnclave*` class attribute is dropped. Pool indexes and code do not move. `.class` files are no longer read as a Mach-O fat file (magic `CAFEBABE`) by the sanitize dispatch.
+- `.pyc`: `lib/pycclean.py` accepts `u` (unicode) string records in the honey trailer, as the scout's `eng.pyc` (Python 3.14) holds them, and the action list reports a `.pyc` with BLA text whose trailer it does not drop.
+- Python source: not cleaned. `sanitize.ts` copies a `.py` file with a tarpit or lure text unchanged and lists "reported, not cleaned"; `coverage.ts` removes the tarpit with a run as proof.
+- Measured on the scout fixtures (scan score before, after the clean): source map folder 20, 0; plist 25, 0; PTX 25, 0; UF2 60, 0; JVM class 60, 0; `eng.pyc` 30, 0; `loader.py` 35, 35 (not cleaned). `java Hello` prints `sum=385` before and after; `plistlib.load` reads the cleaned plist; `node app.min.js` prints `sum=5`; `loader.py` prints the same lines with the cleaned `eng.pyc`.
+- New test `tests/text-formats.test.ts`: one small hand-written file per cleaned format; the scan reports the id, and the clean copy has no shield text and still parses (the class file is also loaded by `java -Xverify:all` when `java` is on the PATH).
+
 ### Fixed (typecheck and CI)
 
 - `bun run typecheck` exits 0 again, with no `!` (refs #87). `decide.ts` holds the proof of the clean copy in a local `proof` after `cleanCopy`, so the code after it reads a proof that cannot be `undefined`; the verdicts are the same.

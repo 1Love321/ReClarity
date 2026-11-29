@@ -49,7 +49,7 @@ def is_decoy(c):
 def is_honey(t):
     i, seen = 0, False
     while i < len(t):
-        if t[i] != 0x61 or i + 5 > len(t):
+        if t[i] not in (0x61, 0x75) or i + 5 > len(t):  # 'a' ASCII and 'u' unicode string records
             return False
         n = int.from_bytes(t[i + 1 : i + 5], "little")
         body = t[i + 5 : i + 5 + n]
