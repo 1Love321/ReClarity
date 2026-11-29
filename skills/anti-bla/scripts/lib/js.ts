@@ -109,16 +109,18 @@ export function reboundNames(program: Program): Set<string> {
  *   const S = (cond ? process.pid & 0xff : 42) | 1                            any odd value in 1..255
  *   const S = 0x4f | 1                                                        a fixed odd value BLA 3.6.1 writes
  * Unknown shapes, `let`/`var`, and names bound more than once return no seed, so nothing is folded for them.
+ * `readView` is for the copy of a self-sealed build, which is folded to be read and never runs: there a 3.5.x digest
+ * seed that reads the seal digest (BLA 3.6.1: `const S = L ^ seal >>> 0 ^ (check ? 1 : 0)`) is a seed too.
  */
-export function findSeeds(program: Program, flag: SeedFlag = 1): Seed[] {
+export function findSeeds(program: Program, flag: SeedFlag = 1, readView = false): Seed[] {
   const seeds: Seed[] = [];
   const rebound = reboundNames(program);
-  const digest = digestSeedValues(program, rebound, flag);
+  const digest = digestSeedValues(program, rebound, flag, readView);
   for (const st of program.body) {
     if (st.type !== "VariableDeclaration" || st.kind !== "const") continue;
     for (const d of st.declarations) {
       const init = d.init;
-      if (d.id.type !== "Identifier" || rebound.has(d.id.name) || !init || init.type !== "BinaryExpression" || init.operator !== "|") continue;
+      if (d.id.type !== "Identifier" || rebound.has(d.id.name) || !init || init.type !== "BinaryExpression" || (init.operator !== "|" && !digest.has(d))) continue;
       const { left, right } = init;
       if (digest.has(d)) seeds.push({ name: d.id.name, samples: [digest.get(d)!] });
       else if (left.type === "Literal" && typeof left.value === "number" && right.type === "ConditionalExpression" && isNum(right.consequent, 1) && isNum(right.alternate, 0)) {
@@ -166,16 +168,29 @@ function withAliases(program: Program, seeds: Seed[], rebound: Set<string>): See
  * term is true, and L reads only literals and `Obj.prop[i]` cells of a top-level `new Uint32Array([...])`. Then S is one
  * fixed number, so predicates on its higher bits fold too. Nothing runs: L is evaluated by the pure evaluator below.
  * The cells must not be written between their declaration and S (only declarations sit there).
+ * With `--self-seal` (BLA 3.6.1) L also reads the seal digest, a hash of the file bytes that calls compute at run time,
+ * and S joins it with `^`: `const S = L ^ seal >>> 0 ^ (check ? 1 : 0)`. A copy that still runs cannot know that hash,
+ * so S is no seed there. A read view (`readView`) never runs. There every top-level value that a call computes reads as
+ * 0 (`var seal = (F() ^ G()) >>> 0`): S is the number it holds in the build without the seal, and the view folds and
+ * prints it as that build does. BLA 3.6.1 zeroes the low 8 bits of the digest (`digest & 0xffffff00`). A seed folds to
+ * one number for every such digest: four probed digests (0x100, 0xabcd0000, 0x12345600, 0xffffff00) gave equal fold
+ * stats on the 3.6.1 samples, but a literal that only the build computes can differ. The copy does not run, so it is read.
+ * shortcut: in a read view every call-computed top-level name of L reads as 0, not only the seal digest; tighten this when BLA puts another call-computed value into a seed.
  */
-function digestSeedValues(program: Program, rebound: Set<string>, flag: SeedFlag): Map<AnyNode, number> {
+function digestSeedValues(program: Program, rebound: Set<string>, flag: SeedFlag, readView: boolean): Map<AnyNode, number> {
   const out = new Map<AnyNode, number>();
   if (flag !== 1) return out;
   const cells = new Map<string, number[]>();
+  /** Top-level value that a call computes -> index of its statement. */
+  const computed = new Map<string, number>();
   const fnNames = new Set<string>();
   for (const [at, st] of program.body.entries()) {
     if (st.type === "FunctionDeclaration" && st.id) fnNames.add(st.id.name);
     if (st.type === "VariableDeclaration") {
       for (const d of st.declarations) {
+        let calls = false;
+        if (readView && d.init) walk(d.init, (x) => { if (x.type === "CallExpression") calls = true; });
+        if (d.id.type === "Identifier" && !rebound.has(d.id.name) && calls) computed.set(d.id.name, at);
         if (d.id.type !== "Identifier" || rebound.has(d.id.name) || d.init?.type !== "ObjectExpression") continue;
         for (const p of d.init.properties) {
           const v = p.type === "Property" && !p.computed && p.key.type === "Identifier" ? p.value : undefined;
@@ -189,7 +204,7 @@ function digestSeedValues(program: Program, rebound: Set<string>, flag: SeedFlag
     if (st.type !== "VariableDeclaration" || st.kind !== "const") continue;
     for (const d of st.declarations) {
       const init = d.init;
-      if (d.id.type !== "Identifier" || rebound.has(d.id.name) || !init || init.type !== "BinaryExpression" || init.operator !== "|" || init.left.type === "PrivateIdentifier") continue;
+      if (d.id.type !== "Identifier" || rebound.has(d.id.name) || !init || init.type !== "BinaryExpression" || !(init.operator === "|" || (readView && init.operator === "^")) || init.left.type === "PrivateIdentifier") continue;
       const { left, right } = init;
       if (right.type !== "ConditionalExpression" || !isNum(right.consequent, 1) || !isNum(right.alternate, 0) || left.type === "Literal") continue;
       const env = new Map<string, number>();
@@ -213,9 +228,10 @@ function digestSeedValues(program: Program, rebound: Set<string>, flag: SeedFlag
       if (between) continue;
       tables = table;
       read = new Set();
+      if (readView) for (const [name, declared] of computed) if (declared < at && !env.has(name)) env.set(name, 0);
       const v = ev(left as Expression, env);
       tables = new Map();
-      if (typeof v === "number") out.set(d, v | 1);
+      if (typeof v === "number") out.set(d, init.operator === "|" ? v | 1 : v ^ 1);
     }
   }
   return out;

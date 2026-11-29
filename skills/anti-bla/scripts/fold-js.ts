@@ -84,14 +84,15 @@ function foldPass(src: string, seeds: Seed[], stats: FoldStats): string {
   return src.slice(0, ast.start) + render(ast) + src.slice(ast.end);
 }
 
-export function foldJs(src: string, seedFlag: SeedFlag = 1): FoldResult {
+/** `readView`: fold the copy of a self-sealed build, which is read and never runs (see `FoldReport.readView`). */
+export function foldJs(src: string, seedFlag: SeedFlag = 1, readView = false): FoldResult {
   const stats: FoldStats = { predicatesFolded: 0, branchesDropped: 0, declarationsRemoved: 0, sinkCallsRemoved: 0, shadowRuntimeRemoved: 0, deadTextRemoved: 0, sourceMapStripped: false };
-  const seeds = findSeeds(parseJs(src), seedFlag);
+  const seeds = findSeeds(parseJs(src), seedFlag, readView);
   if (!seeds.length) return { code: src, stats, liveText: [] };
   let code = foldPass(src, seeds, stats);
   // a dead-text cut can leave a top-level declaration unreached, so prune again until neither cuts
   for (let again = true; again; ) {
-    const pruned = pruneJs(code, findSeeds(parseJs(code), seedFlag));
+    const pruned = pruneJs(code, findSeeds(parseJs(code), seedFlag, readView));
     code = pruned.code;
     stats.declarationsRemoved += pruned.stats.declarationsRemoved;
     stats.sinkCallsRemoved += pruned.stats.sinkCallsRemoved;
@@ -124,7 +125,7 @@ export interface FoldReport {
   notes: string[];
   /** Two or more JS files carry the self-seal check: they hash each other's bytes at run time (BLA 3.2.1 and 3.5.9 samples), so any fold makes the build throw. The fold still runs on the copy, and the copy is a read view for REA: it does not run. A single sealed file folds and still runs (3.2.2 sample). shortcut: counts check text, does not prove the files hash each other. */
   selfSealed: boolean;
-  /** True when `selfSealed`: the folded copy is for reading only and will throw `integrity check failed` if run. */
+  /** True when `selfSealed`: the folded copy is for reading only and will throw `integrity check failed` if run. There a seed that reads the seal digest folds as in the build without the seal (`lib/js.ts` `digestSeedValues`), and where live code reads that seed as a value the copy shows the number it holds in that build. */
   readView: boolean;
 }
 
@@ -150,7 +151,7 @@ function sealedFiles(src: string): number {
 
 function tryFold(label: string, code: string, flag: SeedFlag, rep: FoldReport): FoldResult | undefined {
   try {
-    return foldJs(code, flag);
+    return foldJs(code, flag, rep.readView);
   } catch (e) {
     rep.notes.push(`${label}: not folded, ${e instanceof Error ? e.message : String(e)}`);
     return undefined;
