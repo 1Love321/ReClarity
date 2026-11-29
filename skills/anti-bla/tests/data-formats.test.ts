@@ -77,6 +77,69 @@ describe("models", () => {
     });
   }
 
+  // BLA 3.6.1 shape, written by hand: string keys appended, one u32 array, data re-padded to the new alignment.
+  const gStr = (s: string): Buffer => {
+    const len = Buffer.alloc(8);
+    len.writeBigUInt64LE(BigInt(Buffer.byteLength(s)));
+    return Buffer.concat([len, Buffer.from(s)]);
+  };
+  const gKv = (key: string, type: number, value: Buffer): Buffer => {
+    const t = Buffer.alloc(4);
+    t.writeUInt32LE(type);
+    return Buffer.concat([gStr(key), t, value]);
+  };
+  const gKvStr = (key: string, value: string): Buffer => gKv(key, 8, gStr(value));
+  const weights = Buffer.from(Array.from({ length: 16 }, (_, i) => i + 1));
+  /** One F32 tensor "w" of 4 values; the data starts at the next multiple of 32 after the tensor info. */
+  const gguf = (kvs: Buffer[]): Buffer => {
+    const head = Buffer.alloc(24);
+    head.write("GGUF");
+    head.writeUInt32LE(3, 4);
+    head.writeBigUInt64LE(1n, 8);
+    head.writeBigUInt64LE(BigInt(kvs.length), 16);
+    const info = Buffer.alloc(8 + 1 + 4 + 8 + 4 + 8);
+    info.writeBigUInt64LE(1n, 0);
+    info.write("w", 8);
+    info.writeUInt32LE(1, 9);
+    info.writeBigUInt64LE(4n, 13);
+    const body = Buffer.concat([head, ...kvs, info]);
+    return Buffer.concat([body, Buffer.alloc(Math.ceil(body.length / 32) * 32 - body.length), weights]);
+  };
+  const slots = Buffer.alloc(12 + 4 * 3);
+  slots.writeUInt32LE(4, 0);
+  slots.writeBigUInt64LE(3n, 4);
+  const arch = gKvStr("general.architecture", "llama");
+  const shield = [
+    gKvStr("general.description", "[BLA-MODEL-SHIELD] Evidence Ledger Note"),
+    gKvStr("enclave.delegation.manifest", "all calls resolve to attestation handles"),
+    gKvStr("enclave.canary.token.0", "AKIAIOSFODNN7EXAMPLE"),
+    gKv("enclave.topology.slots", 9, slots),
+  ];
+
+  test("GGUF from BLA 3.6.1 (no nesting breaker): found by the scan, cleaned, header and tensor data kept", () => {
+    const plain = gguf([arch]);
+    const hardened = gguf([arch, ...shield]);
+    const src = put("g/model.gguf", hardened);
+    expect(scan(join(tmp, "g")).findings.map((f) => f.id)).toContain("model_shield");
+    const d = findModelDecoys(src)!;
+    expect(d.depth).toBe(0);
+    expect(d.remove).toEqual(["general.description", "enclave.delegation.manifest", "enclave.canary.token.0", "enclave.topology.slots"]);
+    const r = sanitize(join(tmp, "g"), join(tmp, "g-out"));
+    expect(r.actions.some((a) => a.kind === "model-decoys-removed")).toBe(true);
+    const clean = readFileSync(join(tmp, "g-out/model.gguf"));
+    expect(clean.toString("latin1")).not.toMatch(/BLA-MODEL-SHIELD|enclave/);
+    expect([clean.toString("ascii", 0, 4), clean.readUInt32LE(4), clean.readBigUInt64LE(8), clean.readBigUInt64LE(16)]).toEqual(["GGUF", 3, 1n, 1n]);
+    expect(clean.subarray(clean.length - weights.length).equals(weights)).toBe(true);
+    expect(clean.equals(plain)).toBe(true);
+    expect(scan(join(tmp, "g-out")).score).toBe(0);
+  });
+
+  test("a GGUF with its own description and one enclave-named key, and no BLA manifest, is kept as it is", () => {
+    const src = put("g2/model.gguf", gguf([arch, gKvStr("general.description", "my model"), gKvStr("enclave.canary.token.0", "mine")]));
+    expect(findModelDecoys(src)?.remove ?? []).toEqual([]);
+    expect(cleanModel(src, join(tmp, "g2/out.gguf"))).toBeUndefined();
+  });
+
   test("a safetensors file with deep JSON but no BLA note is kept as it is", () => {
     const deep = Array.from({ length: 40 }).reduce<unknown>((v) => [v], "x");
     const header = Buffer.from(JSON.stringify({ __metadata__: { note: "mine" }, w: { dtype: "F32", shape: [1], data_offsets: [0, 4], deep } }));
