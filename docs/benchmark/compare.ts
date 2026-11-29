@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
 // Compares a new bench-lasik.ts result with the latest recorded one (the newest `date` in results/).
-// Fails (exit 1) when a JS seed or release file that ReClarity got right in the recorded run is not right now.
-// The status of REA on the clean copy is compared only when the new run has one (bench-lasik.ts --rea); a measured
-// status that is worse than the recorded one fails. Both runs are read at their highest BLA version.
+// Fails (exit 1) when a JS seed or release file that ReClarity got right in the recorded run is not right now,
+// or when the new run has a REA status on the clean copy (bench-lasik.ts --rea) that is worse than the recorded one.
+// A new run without a REA status is not a failure. Both runs are read at their highest BLA version.
 //   bun docs/benchmark/compare.ts <new.json> [--results docs/benchmark/results]
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";

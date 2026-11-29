@@ -1,9 +1,9 @@
 name: bla-newest
 
-# Weekly correctness check against the newest `bla-agents` release: runs the benchmark and compares it with the latest
-# recorded result in docs/benchmark/results. Fails when a JS seed or release file that ReClarity got right is lost.
-# This job runs without --rea and installs no REA: REA's status on the clean copy is compared only when a run has it
-# (bench-lasik.ts --rea), and it was not measured on a GitHub runner.
+# Weekly check against the newest `bla-agents` release: runs the benchmark with REA 6.10.1 and compares it with the latest
+# recorded result in docs/benchmark/results. Fails when a JS seed or release file that ReClarity got right is lost,
+# or when REA's status on the clean copy is worse. REA needs no sign-in (measured with an empty HOME and stdin from
+# /dev/null); each REA run is bounded by --rea-seconds.
 on:
   schedule:
     - cron: "17 4 * * 1"
@@ -25,19 +25,22 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun install --frozen-lockfile
         working-directory: skills/anti-bla
-      - name: Install the newest bla-agents and LASIK 0.3.2
+      - name: Install the newest bla-agents, REA 6.10.1 and LASIK 0.3.2
         run: |
           mkdir -p "$RUNNER_TEMP/tools" && cd "$RUNNER_TEMP/tools"
-          bun add bla-agents@latest
+          bun add bla-agents@latest rea-agents@6.10.1
           git clone https://github.com/pktq/lasik lasik
           git -C lasik checkout be5a1b1077dc86bb226d1e2ac3b78ba5b6f6825c
           # LASIK ships a package-lock.json and no bun lockfile, so it is built with npm
           (cd lasik && npm ci --ignore-scripts && npm run build)
       - name: Benchmark
+        env:
+          # two REA runs of up to 1500 s each must fit in the run.ts time cap (default 1800 s)
+          ANTI_BLA_MAX_SECONDS: "3600"
         run: |
           export PATH="$RUNNER_TEMP/tools/node_modules/.bin:$PATH"
           bun docs/benchmark/bench-lasik.ts --bla "$(bla --version)=$(command -v bla)" --lasik "$RUNNER_TEMP/tools/lasik/dist/cli.js" \
-            --work "$RUNNER_TEMP/bench" --out "$RUNNER_TEMP/new.json"
+            --work "$RUNNER_TEMP/bench" --rea "rea analyze-javascript-application {target}" --rea-seconds 1500 --out "$RUNNER_TEMP/new.json"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
