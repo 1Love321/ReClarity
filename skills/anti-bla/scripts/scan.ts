@@ -14,7 +14,7 @@ import { countShieldRecords } from "./lib/pcap.ts";
 import { findHoney, isSqlite } from "./lib/sqlite.ts";
 import { findSeeds, opaqueValue, parseJs, walk, type AnyNode, type Program } from "./lib/js.ts";
 import { countBeamDecoys } from "./lib/beam.ts";
-import { REA_MAX_GO_BUILDINFO, REA_MAX_RUSTC_HASHES, goBuildInfos, isGoFlood, rustcPaths, trailerStart } from "./lib/native.ts";
+import { REA_MAX_GO_BUILDINFO, REA_MAX_RUSTC_HASHES, enclaveSections, goBuildInfos, isGoFlood, rustcPaths, trailerStart } from "./lib/native.ts";
 import { findWasmDecoys, parseSections } from "./lib/wasm.ts";
 import { pycDecoyNames, tarpitDecoyCount } from "./lib/pytarpit.ts";
 import { BAIT, DIRECTIVE } from "./lib/trap.ts";
@@ -161,6 +161,7 @@ const RULES: Record<string, { weight: number; min: number }> = {
   dotnet_shield: { weight: 40, min: 1 },
   bun_sidecar_decoy: { weight: 40, min: 1 },
   native_header_decoy: { weight: 40, min: 1 },
+  enclave_code_island: { weight: 40, min: 1 },
 };
 export const CONFIG_NAMES = [".blarc", ".blarc.json", "bla.config.json", ".bla-manifest.json"];
 /** BLA 3.2 text formats (PTX, plist, source map, UF2, JVM class) carry a shield tag, a diagnostic key or a canary credential. They have no code shape to match, so the marker is the finding. */
@@ -434,6 +435,8 @@ function scanNative(bytes: Buffer, path: string, acc: Acc): void {
   const go = goBuildInfos(bytes).filter(isGoFlood);
   if (go.length) acc.add("go_buildinfo_flood", go[0]!.plantEnd >= 0 ? `${path}: BLA Go plant marker after build info at ${go[0]!.offset}` : `${path}: Go build info claims ${go[0]!.claimed} B (REA limit ${REA_MAX_GO_BUILDINFO})`, go.length);
   if (dotnetTrailerStart(bytes) >= 0) acc.add("dotnet_shield", `${path}: BLA .NET metadata section at ${dotnetTrailerStart(bytes)}`);
+  const island = enclaveSections(bytes);
+  if (island.length) acc.add("enclave_code_island", `${path}: ${island.reduce((n, [, len]) => n + len, 0)} B of code island in a section named .enclave`, island.length);
 }
 
 function scanText(src: string, label: string, acc: Acc): void {

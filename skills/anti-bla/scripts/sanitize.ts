@@ -19,13 +19,13 @@ import { dropHoney, isSqlite } from "./lib/sqlite.ts";
 import { CONFIG_NAMES, FLOOD_MIN, MAX_BIN, REA_ASAR_DEFAULT_HEADER, floodEntries } from "./scan.ts";
 import { BAIT } from "./lib/trap.ts";
 import { cleanBeam } from "./lib/beam.ts";
-import { REA_MAX_RUSTC_HASHES, goBuildInfos, isGoFlood, rustcPaths, trailerStart } from "./lib/native.ts";
+import { REA_MAX_RUSTC_HASHES, enclaveSections, goBuildInfos, isGoFlood, rustcPaths, trailerStart } from "./lib/native.ts";
 import { cleanWasm } from "./lib/wasm.ts";
 import { cleanDex, cleanIl2cpp, cleanZip, dotnetTrailerStart, isDexXref, shieldFileId, zipHits } from "./lib/bla322.ts";
 import { readZip } from "./lib/zip.ts";
 
 export interface Action {
-  kind: "dropped-config" | "asar-flood-dropped" | "fuse-decoys-zeroed" | "copied-asar-unchanged" | "pyc-decoys-dropped" | "pyc-kept-unchanged" | "pyinstaller-extracted" | "pyinstaller-kept-unchanged" | "copied" | "skipped-symlink" | "wasm-decoys-dropped" | "beam-decoys-dropped" | "native-trailer-cut" | "go-buildinfo-plant-zeroed" | "rustc-decoys-zeroed" | "dart-decoys-zeroed" | "apk-dart-decoys-zeroed" | "sqlite-honey-dropped" | "model-decoys-removed" | "pcap-flood-dropped" | "evm-trailer-removed" | "zip-shield-cleaned" | "dex-shield-cut" | "dex-xref-dropped" | "il2cpp-shield-cut" | "dotnet-shield-cut" | "bun-sidecar-dropped" | "native-header-dropped";
+  kind: "dropped-config" | "asar-flood-dropped" | "fuse-decoys-zeroed" | "copied-asar-unchanged" | "pyc-decoys-dropped" | "pyc-kept-unchanged" | "pyinstaller-extracted" | "pyinstaller-kept-unchanged" | "copied" | "skipped-symlink" | "wasm-decoys-dropped" | "beam-decoys-dropped" | "native-trailer-cut" | "go-buildinfo-plant-zeroed" | "rustc-decoys-zeroed" | "dart-decoys-zeroed" | "apk-dart-decoys-zeroed" | "sqlite-honey-dropped" | "model-decoys-removed" | "pcap-flood-dropped" | "evm-trailer-removed" | "zip-shield-cleaned" | "dex-shield-cut" | "dex-xref-dropped" | "il2cpp-shield-cut" | "dotnet-shield-cut" | "bun-sidecar-dropped" | "native-header-dropped" | "enclave-section-zeroed";
   path: string;
   detail?: string;
 }
@@ -112,8 +112,9 @@ function sanitizeBinary(src: string, dst: string, r: SanitizeReport): void {
   const go = goBuildInfos(bytes).filter(isGoFlood).filter((g) => g.plantEnd >= 0);
   const rustFlood = rustcPaths(bytes);
   const rust = rustFlood.distinct > REA_MAX_RUSTC_HASHES ? rustFlood.decoyOffsets : [];
-  // zero only the decoy marker, hash or plant: REA no longer sees it
-  const zero: [number, number][] = [...fuses.map((s): [number, number] => [s.offset, SENTINEL.length]), ...go.map((g): [number, number] => [g.offset, g.plantEnd - g.offset]), ...rust.map((o): [number, number] => [o, 40]), ...dart.map((d): [number, number] => [d.start, d.end - d.start])];
+  const island = enclaveSections(bytes);
+  // zero only the decoy marker, hash or plant: REA no longer sees it. The whole `.enclave` section is BLA's, so all of it goes.
+  const zero: [number, number][] = [...fuses.map((s): [number, number] => [s.offset, SENTINEL.length]), ...go.map((g): [number, number] => [g.offset, g.plantEnd - g.offset]), ...rust.map((o): [number, number] => [o, 40]), ...dart.map((d): [number, number] => [d.start, d.end - d.start]), ...island];
   if (!zero.length) return;
   const fd = openSync(dst, "r+");
   try {
@@ -124,6 +125,7 @@ function sanitizeBinary(src: string, dst: string, r: SanitizeReport): void {
   if (fuses.length) r.actions.push({ kind: "fuse-decoys-zeroed", path: src, detail: `${fuses.length} decoy sentinels zeroed` });
   if (go.length) r.actions.push({ kind: "go-buildinfo-plant-zeroed", path: src, detail: `${go.length} BLA build-info plant zeroed; real build info that BLA overwrote is not restored` });
   if (dart.length) r.actions.push({ kind: "dart-decoys-zeroed", path: src, detail: `${dart.length} blocks, ${dart.reduce((n, d) => n + d.entries, 0)} pool entries, ${dart.reduce((n, d) => n + d.records, 0)} fake snapshot records` });
+  if (island.length) r.actions.push({ kind: "enclave-section-zeroed", path: src, detail: `${island.reduce((n, [, len]) => n + len, 0)} B of code island zeroed; the section header and the file layout stay` });
   if (rust.length) r.actions.push({ kind: "rustc-decoys-zeroed", path: src, detail: `${rust.length} decoy rustc hashes zeroed of ${rustFlood.distinct}` });
 }
 

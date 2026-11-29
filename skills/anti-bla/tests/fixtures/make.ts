@@ -131,3 +131,59 @@ export function rustBinary(real: number, decoys: number): Buffer {
   const fakes = Array.from({ length: decoys }, (_, i) => path(1000 + i, "library/core/src/enclave_guard.rs"));
   return Buffer.concat([readFixture("go.elf"), ...reals, ...fakes]);
 }
+
+// ---- native `.enclave` code island (BLA 3.4.3) ----
+
+/** A tiny ELF shared object (`ET_DYN`, little-endian, 64 or 32 bit) with `.text` and a `.enclave` section laid out as BLA 3.4.3 writes it: `SHT_PROGBITS` with `SHF_ALLOC | SHF_EXECINSTR`, last in the section table, its name at the end of `.shstrtab`. `type` is the section type of `.enclave`. */
+export function enclaveElf(island: Buffer, wide = true, type = 1): Buffer {
+  const names = Buffer.from("\0.shstrtab\0.text\0.enclave\0", "latin1");
+  const body = [Buffer.alloc(wide ? 64 : 52), Buffer.from("4889f8c3", "hex"), island, names];
+  const at = body.map((_, i) => body.slice(0, i).reduce((n, p) => n + p.length, 0));
+  const entry = wide ? 64 : 40;
+  const header = (name: number, type: number, flags: number, i: number): Buffer => {
+    const h = Buffer.alloc(entry);
+    h.writeUInt32LE(name, 0);
+    h.writeUInt32LE(type, 4);
+    // sh_flags, sh_addr (0), sh_offset, sh_size
+    [flags, 0, at[i]!, body[i]!.length].forEach((v, k) => (wide ? h.writeBigUInt64LE(BigInt(v), 8 + 8 * k) : h.writeUInt32LE(v, 8 + 4 * k)));
+    return h;
+  };
+  const out = Buffer.concat([...body, Buffer.alloc(entry), header(1, 3, 0, 3), header(11, 1, 6, 1), header(17, type, 6, 2)]);
+  Buffer.from([0x7f, 0x45, 0x4c, 0x46, wide ? 2 : 1, 1, 1, 0]).copy(out);
+  out.writeUInt32LE(1, 20); // e_version
+  out.writeUInt32LE(at[3]! + names.length, wide ? 40 : 32); // e_shoff
+  // e_type (ET_DYN), e_machine (x86-64, i386), e_ehsize, e_phentsize, e_shentsize, e_shnum, e_shstrndx; each at the offset of its class
+  const u16: [number, number][] = [[3, 16], [wide ? 0x3e : 3, 18], [wide ? 64 : 52, wide ? 52 : 40], [wide ? 56 : 32, wide ? 54 : 42], [entry, wide ? 58 : 46], [4, wide ? 60 : 48], [1, wide ? 62 : 50]];
+  for (const [v, o] of u16) out.writeUInt16LE(v, o);
+  return out;
+}
+
+/** A tiny PE32+ with `.text` and a `.enclave` section laid out as BLA 3.4.3 writes it: characteristics `0x60000020` (code, execute, read), raw data at the end of the file, padded to the file alignment. */
+export function enclavePe(island: Buffer): Buffer {
+  const out = Buffer.alloc(0x400 + Math.ceil(island.length / 0x200) * 0x200);
+  out.write("MZ", 0, "latin1");
+  out.writeUInt32LE(0x40, 0x3c); // e_lfanew
+  out.write("PE\0\0", 0x40, "latin1");
+  out.writeUInt16LE(0x8664, 0x44); // Machine
+  out.writeUInt16LE(2, 0x46); // NumberOfSections
+  out.writeUInt16LE(0xf0, 0x54); // SizeOfOptionalHeader
+  out.writeUInt16LE(0x22, 0x56); // Characteristics
+  out.writeUInt16LE(0x20b, 0x58); // Magic: PE32+
+  out.writeUInt32LE(0x1000, 0x78); // SectionAlignment
+  out.writeUInt32LE(0x200, 0x7c); // FileAlignment
+  out.writeUInt32LE(0x3000, 0x90); // SizeOfImage
+  out.writeUInt32LE(0x200, 0x94); // SizeOfHeaders
+  out.writeUInt16LE(3, 0x9c); // Subsystem: console
+  out.writeUInt32LE(16, 0xc4); // NumberOfRvaAndSizes
+  const section = (name: string, vsize: number, va: number, rsize: number, rptr: number, i: number): void => {
+    const o = 0x148 + i * 40;
+    out.write(name, o, 8, "latin1");
+    [vsize, va, rsize, rptr].forEach((v, k) => out.writeUInt32LE(v, o + 8 + 4 * k));
+    out.writeUInt32LE(0x60000020, o + 36);
+  };
+  section(".text", 1, 0x1000, 0x200, 0x200, 0);
+  section(".enclave", island.length, 0x2000, out.length - 0x400, 0x400, 1);
+  out[0x200] = 0xc3; // ret
+  island.copy(out, 0x400);
+  return out;
+}

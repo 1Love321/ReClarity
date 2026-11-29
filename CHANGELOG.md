@@ -20,6 +20,24 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and u
 
 ### Fixed
 
+- `scan.ts` and `sanitize.ts` handle the `.enclave` code island of BLA 3.4.3 in a PE file and in an ELF shared library (refs #80, closes #80).
+  Before: the scan of the clean copy gave 0 findings, and the `.enclave` section stayed in the copy with its decoy code.
+  After: `scan.ts` reports `enclave_code_island` (weight 40) for a section named `.enclave` that holds a byte other than zero.
+  `sanitize.ts` zeroes the file bytes of that section (`enclave-section-zeroed`).
+  The section header and the file layout stay, so the copy still parses.
+  The scan of the copy then gives 0.
+  BLA 3.6.1 made the two samples below.
+  - PE32+ file (146,944 B): `sanitize.ts` zeroed 145,920 B.
+    The scan before gave `fuse_decoy:34, rustc_hash_flood:68, enclave_code_island:1` and score 100; the scan after gave 0.
+    `.text` and the headers are byte for byte the input, and `objdump -h` lists both sections.
+    The `.exe` was not run.
+  - ELF64 shared library (164,560 B): `sanitize.ts` zeroed 145,616 B, and the scan gave the same result before and 0 after.
+    The other 25 sections are byte for byte the input.
+    `readelf -S` lists the copy, and the copy still loads (`ctypes.CDLL`; `add(2,3)` gives 5).
+  BLA plants the island without the section name in two cases.
+  A PE section table can have no free 40-byte slot, or an ELF can have no section headers.
+  The scan does not report these two.
+  The test `formats.test.ts` uses a hand-built ELF shared object (64 and 32 bit) and a hand-built PE.
 - `fold-js.ts` cuts bait text and forged agent turns that sit only in dead code, and lists the lure text that stays (refs #59, closes #59). Before, the fold copy of a BLA 3.6.1 build kept most of them (seed s1: `bait_text` 20 to 17, `agent_directive` 2 to 2). After, `lib/dead-text.ts` cuts a hit of the scan's own `BAIT` and `DIRECTIVE` words only when the code holding it cannot run: a comment, a statement after `return`, `throw`, `break` or `continue` (not when it declares a `var` or a function), or a local function or pure local declaration that no identifier names (not in a file that uses `eval`, `Function` or `with`); it repeats until no cut is left and prunes again. A cut statement becomes `;`. Text in code that may run stays byte for byte, and `FoldReport.liveText` (path, kind, count) and a note in the run report list it. The test `dead-text.test.ts` checks the cut, the report, and equal output of the original and the folded program. A forged `\n\nHuman:` turn is not a `DIRECTIVE` word (the fence hook flags it, not the scan), so it is not cut. Not measured on the 3.6.1 sample: it is not in this repo.
 - `fold-js.ts` folds the inline `<script>` bodies of `.html` and `.htm` files, in folders and in ASAR archives (refs #60, closes #60). Before, HTML was copied: on BLA 3.6.1 seed s1, `src/index.html` went from 253 B to 160,136 B and stayed at 160,136 B after ReClarity, while `lib.js` and `main.js` were folded. After, each script without `src` and with a JS type (none, `module`, `text/javascript` and the other JS MIME types) goes through the same `foldJs` as a `.js` file; other scripts and all markup stay byte for byte. The page still shows the same text (test `fold-html.test.ts`). A `<script>` inside an HTML comment is read as a tag (regex, no HTML parser).
 - ASAR flood: the name search of the flood rule reads a file below a candidate directory only when each candidate directory above it has a name (refs #68). Before, a flood with fewer than 100 files per directory and the flood root in each body stayed: with 9,999 shard files under 101 directories the header was 18.7 MB, `sanitize.ts` gave `copied-asar-unchanged` with 10,001 entries, and REA stayed refused on the header. After: `asar-flood-dropped` with 9,999 entries under `enclave/`. The other rows of the issue and the BLA 3.6.1 result (48,000 dropped) do not change.

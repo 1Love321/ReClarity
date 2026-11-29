@@ -7,7 +7,7 @@ import { goBuildInfos, rustcPaths } from "../scripts/lib/native.ts";
 import { cleanWasm, parseExports, parseSections } from "../scripts/lib/wasm.ts";
 import { sanitize } from "../scripts/sanitize.ts";
 import { scan, type ScanReport } from "../scripts/scan.ts";
-import { beamAtoms, beamAtomsCompact, beamChunk, beamForm, goElfWithClaim, readFixture, rustBinary, wasmCustom, wasmWith } from "./fixtures/make.ts";
+import { beamAtoms, beamAtomsCompact, beamChunk, beamForm, enclaveElf, enclavePe, goElfWithClaim, readFixture, rustBinary, wasmCustom, wasmWith } from "./fixtures/make.ts";
 
 const tmp = mkdtempSync(join(tmpdir(), "antibla-fmt-"));
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
@@ -170,6 +170,45 @@ describe("Go and Rust binaries", () => {
   test("Rust: a binary under the limit is untouched even when it has the decoy path", () => {
     const bytes = rustBinary(10, 5);
     expect(cleaned("few.elf", bytes).out.equals(bytes)).toBe(true);
+  });
+});
+
+describe(".enclave code island (BLA 3.4.3)", () => {
+  const island = Buffer.from("4889f84801d0c3", "hex");
+  /** The input with the bytes of `.enclave` (at `from`, `len` bytes) set to zero: everything else must equal the clean copy. */
+  const onlyIslandZeroed = (out: Buffer, input: Buffer, from: number, len: number): boolean => {
+    const rest = Buffer.from(input);
+    rest.fill(0, from, from + len);
+    return out.equals(rest);
+  };
+
+  test("ELF shared object, 64 and 32 bit: the scan names the island, the copy zeroes only that section, the scan after is 0", () => {
+    for (const wide of [true, false]) {
+      const bytes = enclaveElf(island, wide);
+      expect(ids(scan(writeBin(wide ? "lib64.so" : "lib32.so", bytes)))).toEqual(["enclave_code_island"]);
+      const c = cleaned("lib.so", bytes);
+      expect(c.report.actions.map((a) => a.kind)).toEqual(["enclave-section-zeroed"]);
+      expect(onlyIslandZeroed(c.out, bytes, bytes.indexOf(island), island.length)).toBe(true);
+      expect(scan(join(tmp, `o${n}`, "lib.so")).score).toBe(0);
+    }
+  });
+
+  test("PE: the raw data of `.enclave` is zeroed, the headers and `.text` stay byte for byte", () => {
+    const bytes = enclavePe(island);
+    expect(ids(scan(writeBin("app.exe", bytes)))).toEqual(["enclave_code_island"]);
+    const c = cleaned("app.exe", bytes);
+    expect(c.report.actions.map((a) => a.kind)).toEqual(["enclave-section-zeroed"]);
+    expect(onlyIslandZeroed(c.out, bytes, 0x400, bytes.length - 0x400)).toBe(true);
+    expect(scan(join(tmp, `o${n}`, "app.exe")).score).toBe(0);
+  });
+
+  test("an island of zeros, a section with no bytes in the file and a file without its section table are not findings and stay as they are", () => {
+    for (const bytes of [enclaveElf(Buffer.alloc(64)), enclaveElf(island, true, 8), enclaveElf(island).subarray(0, 100)]) {
+      expect(scan(writeBin("plain.so", bytes)).score).toBe(0);
+      const c = cleaned("plain.so", bytes);
+      expect(c.out.equals(bytes)).toBe(true);
+      expect(c.report.actions).toEqual([]);
+    }
   });
 });
 
