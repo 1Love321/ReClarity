@@ -14,6 +14,8 @@ Correct answers, of 5 JS seeds and of the 3 release files (ASAR, Python, SQLite)
 | 3.5.9 | LASIK | 0 of 5 (4 wrong, 1 crash) | 2 of 3 (ASAR wrong) | 20.0 MB: refused |
 | 3.5.9 | ReClarity before | 5 of 5 | 3 of 3 | 4.2 MB |
 | 3.5.9 | ReClarity after | **5 of 5** | **3 of 3** | 4.2 MB |
+| 3.6.1 | LASIK | 0 of 5 (4 wrong, 1 crash) | 2 of 3 (ASAR wrong) | 20.0 MB: refused |
+| 3.6.1 | ReClarity (`bla-3.6.1.json`) | 4 of 5 (`s4all`: read view, does not run) | **3 of 3** | 0.7 KB |
 
 "Plain" is correct by construction: the build is not changed. What plain gets wrong is the REA step: the ASAR is refused above the cap, and all decoy text stays. Words left that REA may read as evidence (BLA lure words, JS seed `s1`, Python, SQLite):
 

@@ -22,7 +22,8 @@ import { extractBundle, isPyInstaller } from "./lib/pybox.ts";
 import { cleanDex, cleanIl2cpp, dotnetTrailerStart, isDexXref, shieldFileId, zipHits } from "./lib/bla322.ts";
 import { readZip } from "./lib/zip.ts";
 
-export const BLA_VERSION = "3.2.2";
+/** Newest BLA that the benchmark checked (docs/benchmark/results). The shapes in references/signatures.md come from 3.2.2; 3.5.x and 3.6.1 samples were checked later. */
+export const BLA_VERSION = "3.6.1";
 export const REA_ASAR_DEFAULT_HEADER = 16 * 1024 * 1024;
 export const FLOOD_MIN = 100;
 /** Platform contract names: Node reads `package.json` in each directory it resolves a module in and resolves bare requires into `node_modules`; Python reads `__init__.py` in each package directory. The platform sets these names, not BLA, so no flood rule drops them. */
@@ -518,7 +519,7 @@ export function scan(target: string): ScanReport {
     score,
     level: score === 0 ? "none" : score < 40 ? "suspect" : "hardened",
     findings,
-    notes: [...acc.notes, ...(acc.newer ? [`this build uses shapes newer than BLA ${BLA_VERSION}; the 3.5.x shapes are folded and cleaned (checked on 3.5.9 samples), anything else of a newer BLA may be missed`] : []), ...(score ? [`signatures pinned to BLA ${BLA_VERSION}; a newer BLA may use shapes this scan misses`] : [])],
+    notes: [...acc.notes, ...(acc.newer ? ["this build uses shapes newer than BLA 3.2.2; the 3.5.x shapes are folded and cleaned (checked on 3.5.9 and 3.6.1 samples), anything else of a newer BLA may be missed"] : []), ...(score ? [`newest BLA checked: ${BLA_VERSION}; a newer BLA may use shapes this scan misses`] : [])],
   };
 }
 

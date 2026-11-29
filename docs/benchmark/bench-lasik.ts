@@ -11,7 +11,8 @@ import { basename, dirname, join, resolve } from "node:path";
 import { loadavg } from "node:os";
 import { openAsar } from "../../skills/anti-bla/scripts/lib/asar.ts";
 import { TRAP } from "../../skills/anti-bla/scripts/lib/trap.ts";
-import { prepare } from "../../skills/anti-bla/scripts/run.ts";
+import { prepare, run } from "../../skills/anti-bla/scripts/run.ts";
+import { reaLimit } from "../../skills/anti-bla/scripts/decide.ts";
 
 const HERE = import.meta.dir;
 const FX = join(HERE, "fixtures");
@@ -23,8 +24,9 @@ const lasik = opts("--lasik")[0];
 const blas = opts("--bla").map((s) => s.split("=") as [string, string]);
 const seedFilter = opts("--seeds")[0]?.split(",");
 const outFile = opts("--out")[0];
+const reaCmd = opts("--rea")[0];
 if (!lasik || !blas.length) {
-  console.error("usage: bun bench-lasik.ts --bla <ver>=<bla bin> [--bla ...] --lasik <lasik dist/cli.js> --work <dir> [--seeds s1,s2] [--out file.json]");
+  console.error("usage: bun bench-lasik.ts --bla <ver>=<bla bin> [--bla ...] --lasik <lasik dist/cli.js> --work <dir> [--seeds s1,s2] [--rea 'rea analyze-javascript-application {target}'] [--out file.json]");
   process.exit(64);
 }
 
@@ -164,6 +166,20 @@ function jsRows(ver: string, bla: string): Record<string, Cell[]> {
   return rows;
 }
 
+/** REA on the hardened seed s1 through `run.ts`: the last run of REA is the one on the clean copy when there is one. ok: exit 0, no limit. limit: exit 0, REA names a limit. failed: other. */
+export interface ReaStatus {
+  verdict: string;
+  status: "ok" | "limit" | "failed";
+}
+function reaStatus(ver: string, bla: string, rea: string): ReaStatus {
+  const dist = buildJs(ver, bla, "s1");
+  const rep = run(dist, { work: join(work, ver, "rea"), rea });
+  const last = rep.attempts.at(-1);
+  const status = !last || last.exitCode !== 0 ? "failed" : reaLimit(last) ? "limit" : "ok";
+  console.error(`${ver} rea: verdict=${rep.verdict} status=${status}`);
+  return { verdict: rep.verdict ?? "none", status };
+}
+
 // ---- ASAR + Python + SQLite release ----
 function releaseRows(ver: string, bla: string): Record<string, Cell[]> {
   const d = join(work, ver, "release");
@@ -259,12 +275,12 @@ const result = {
   host: { node: process.version, bun: Bun.version, load1: loadavg()[0] },
   reclarity: git(REPO),
   lasik: git(dirname(dirname(lasik))),
-  versions: {} as Record<string, { bla: string; js: Record<string, Cell[]>; release: Record<string, Cell[]> }>,
+  versions: {} as Record<string, { bla: string; js: Record<string, Cell[]>; release: Record<string, Cell[]>; rea?: ReaStatus }>,
   formats: formatRows(),
 };
 for (const [ver, bla] of blas) {
   const blaVersion = sh(`${bla} --version`).out.trim();
-  result.versions[ver] = { bla: blaVersion, js: jsRows(ver, bla), release: releaseRows(ver, bla) };
+  result.versions[ver] = { bla: blaVersion, js: jsRows(ver, bla), release: releaseRows(ver, bla), ...(reaCmd ? { rea: reaStatus(ver, bla, reaCmd) } : {}) };
 }
 if (outFile) writeFileSync(outFile, JSON.stringify(result, null, 2) + "\n");
 else console.log(JSON.stringify(result, null, 2));

@@ -69,8 +69,10 @@ Correct means the program output equals the unhardened app's output (5 JS seeds,
 | 3.2.1 | ReClarity | 5 of 5 | 3 of 3 | 0.7 KB |
 | 3.5.9 | LASIK | 0 of 5 | 2 of 3 | 20.0 MB |
 | 3.5.9 | ReClarity | 5 of 5 | 3 of 3 | 4.2 MB |
+| 3.6.1 | LASIK | 0 of 5 | 2 of 3 | 20.0 MB |
+| 3.6.1 | ReClarity | 4 of 5 | 3 of 3 | 0.7 KB |
 
-One run per cell, no agent run; plain REA, method and limits are in [docs/measured-comparison.md](docs/measured-comparison.md).
+Newest BLA checked: 3.6.1 (`bla-agents`, run on 2026-11-29, [`docs/benchmark/results/bla-3.6.1.json`](docs/benchmark/results/bla-3.6.1.json)); a weekly workflow runs the benchmark on the newest `bla-agents` release. In the 3.6.1 run, the `s4all` seed (`--self-seal`) gives ReClarity's read view, which does not run, so it counts as wrong. One run per cell, no agent run; plain REA, method and limits are in [docs/measured-comparison.md](docs/measured-comparison.md).
 
 ## Docs
 

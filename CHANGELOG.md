@@ -4,6 +4,11 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and u
 
 ## [Unreleased]
 
+### Added (newest BLA)
+
+- Benchmark run on BLA 3.6.1, the newest `bla-agents` release (refs #61, closes #61): `docs/benchmark/results/bla-3.6.1.json`. ReClarity: 4 of 5 JS seeds correct (`s4all` is a self-seal read view that does not run), 3 of 3 release files correct, release ASAR header 687 B. LASIK: 0 of 5 and 2 of 3. REA 6.10.1 on the hardened `s1` build: verdict `limited-real`, status `limit`. `BLA_VERSION` in `scan.ts` is now `3.6.1` (newest BLA checked); the signature shapes in `references/signatures.md` are still the 3.2.2 ones.
+- `bench-lasik.ts` takes `--rea "<REA command with {target}>"` and records the verdict and the REA status (`ok`, `limit`, `failed`) of `run.ts` on the hardened `s1` build. `docs/benchmark/compare.ts` compares a new result with the latest recorded one and exits 1 when a JS seed or release file that ReClarity got right is lost, or the REA status is worse. The workflow `.github/workflows/bla-newest.yml` (weekly and on demand) installs the newest `bla-agents`, runs the benchmark and the comparison.
+
 ### Fixed (self-sealed builds)
 
 - Self-sealed builds get a folded copy for REA to read (refs #58, closes #58). Before: `fold-js.ts` folded nothing when two or more JS files carried the `--self-seal` check, and the s4all build (`--self-seal --llm-directives --weave-decoys`) stayed at 694,173 B. After: `fold-js.ts` folds the copy and the report carries `readView: true` with a note; `decide.ts` gives the verdict `sealed` with `readView: true` and `run.ts` sets `prepared` to the copy (when the copy lost bytes or entries; else REA reads the original). The copy is a read view: it does not run, because the seal fails when any byte changes. This covers the text check of `fold-js` and the newline probe of `decide.ts`. The original is never written. `run.ts` does not run REA a second time on a read view; give REA the path in `prepared`.
