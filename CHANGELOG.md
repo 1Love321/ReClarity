@@ -4,6 +4,11 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and u
 
 ## [Unreleased]
 
+### Fixed (typecheck and CI)
+
+- `bun run typecheck` exits 0 again, with no `!` (refs #87). `decide.ts` holds the proof of the clean copy in a local `proof` after `cleanCopy`, so the code after it reads a proof that cannot be `undefined`; the verdicts are the same.
+- `.github/workflows/ci.yml` runs `bun run typecheck` and `bun test --timeout 60000` (in `skills/anti-bla`, `skills/setup-clarity` and `skills/untrusted-repo-read`) on each pull request and each push to `main`. `.sentrux/baseline.json` is the structural baseline of `sentrux gate`.
+
 ### Added (newest BLA)
 
 - Benchmark run on BLA 3.6.1, the newest `bla-agents` release (refs #61, closes #61): `docs/benchmark/results/bla-3.6.1.json`. ReClarity: 4 of 5 JS seeds correct (`s4all` is a self-seal read view that does not run), 3 of 3 release files correct, release ASAR header 687 B. LASIK: 0 of 5 and 2 of 3. REA 6.10.1 on the hardened `s1` build: verdict `limited-real`, status `limit`. `BLA_VERSION` in `scan.ts` is now `3.6.1` (newest BLA checked); the signature shapes in `references/signatures.md` are still the 3.2.2 ones.
