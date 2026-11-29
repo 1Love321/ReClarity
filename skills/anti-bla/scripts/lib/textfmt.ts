@@ -11,17 +11,22 @@ export const EMPTY_MAP = '{"version":3,"sources":[],"mappings":""}';
 const ENCLAVE_NAME = /enclave|attestation|tpm2?|vsock|nitro|hardware/i;
 const SHIELD_ONE = new RegExp(SHIELD_MARKER.source);
 
+/** The source names and the source root of a valid v3 source map, or undefined. */
+function mapSources(text: string): { sources: unknown[]; root: string } | undefined {
+  try {
+    const m: unknown = JSON.parse(text);
+    if (typeof m !== "object" || m === null || !("version" in m) || m.version !== 3 || !("sources" in m) || !Array.isArray(m.sources)) return undefined;
+    return { sources: m.sources, root: "sourceRoot" in m && typeof m.sourceRoot === "string" ? m.sourceRoot : "" };
+  } catch {
+    return undefined;
+  }
+}
+
 /** BLA's bait map: valid v3 JSON with lure text or a shield marker, and a source name (or the source root) that is an enclave name. A real map that quotes a marker in one source is not this. */
 export function isBaitMap(text: string): boolean {
   if (!LURE.test(text) && !SHIELD_ONE.test(text)) return false;
-  try {
-    const m: unknown = JSON.parse(text);
-    if (typeof m !== "object" || m === null || !("version" in m) || m.version !== 3 || !("sources" in m) || !Array.isArray(m.sources)) return false;
-    const root = "sourceRoot" in m && typeof m.sourceRoot === "string" ? m.sourceRoot : "";
-    return ENCLAVE_NAME.test(root) || m.sources.some((s) => typeof s === "string" && ENCLAVE_NAME.test(s));
-  } catch {
-    return false;
-  }
+  const m = mapSources(text);
+  return !!m && (ENCLAVE_NAME.test(m.root) || m.sources.some((s) => typeof s === "string" && ENCLAVE_NAME.test(s)));
 }
 
 const MAP_REF = /^\/\/[#@] sourceMappingURL=(\S+)[ \t]*(?:\r\n|\n|\r|$)/gm;
@@ -70,18 +75,24 @@ const UF2_NOT_MAIN_FLASH = 1;
 const UF2_PAYLOAD_MAX = 476;
 const UF2_SHIELD = "[BLA-UF2-SHIELD]";
 
+/** True when the 512 bytes are a UF2 block: both start magics and the end magic. */
+function isUf2Block(b: Buffer): boolean {
+  return b.readUInt32LE(0) === 0x0a324655 && b.readUInt32LE(4) === 0x9e5d5157 && b.readUInt32LE(508) === 0x0ab16f30;
+}
+
+/** True when the block is a not-main-flash block whose payload starts with `[BLA-UF2-SHIELD]`. */
+function isUf2Shield(b: Buffer): boolean {
+  const payload = Math.min(b.readUInt32LE(16), UF2_PAYLOAD_MAX);
+  return (b.readUInt32LE(8) & UF2_NOT_MAIN_FLASH) !== 0 && b.subarray(32, 32 + payload).toString("latin1").startsWith(UF2_SHIELD);
+}
+
 /** A UF2 file without its shield blocks: not-main-flash blocks whose payload starts with `[BLA-UF2-SHIELD]`. Every other block stays byte for byte; block numbers and the block count are set again only where they counted the shield blocks. A file with any block that is not a UF2 block is not touched. */
 export function cleanUf2(buf: Buffer): { buffer: Buffer; dropped: number } | undefined {
   if (buf.length === 0 || buf.length % UF2_BLOCK) return undefined;
   const total = buf.length / UF2_BLOCK;
-  const kept: { block: Buffer; index: number }[] = [];
-  for (let i = 0; i < total; i++) {
-    const b = buf.subarray(i * UF2_BLOCK, (i + 1) * UF2_BLOCK);
-    if (b.readUInt32LE(0) !== 0x0a324655 || b.readUInt32LE(4) !== 0x9e5d5157 || b.readUInt32LE(508) !== 0x0ab16f30) return undefined;
-    const payload = Math.min(b.readUInt32LE(16), UF2_PAYLOAD_MAX);
-    const shield = (b.readUInt32LE(8) & UF2_NOT_MAIN_FLASH) !== 0 && b.subarray(32, 32 + payload).toString("latin1").startsWith(UF2_SHIELD);
-    if (!shield) kept.push({ block: Buffer.from(b), index: i });
-  }
+  const blocks = Array.from({ length: total }, (_, i) => buf.subarray(i * UF2_BLOCK, (i + 1) * UF2_BLOCK));
+  if (!blocks.every(isUf2Block)) return undefined;
+  const kept = blocks.map((b, index) => ({ block: Buffer.from(b), index })).filter(({ block }) => !isUf2Shield(block));
   if (kept.length === total) return undefined;
   kept.forEach(({ block, index }, j) => {
     if (block.readUInt32LE(24) === total) block.writeUInt32LE(kept.length, 24);

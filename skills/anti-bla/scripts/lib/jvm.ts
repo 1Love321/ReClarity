@@ -25,122 +25,162 @@ function range(a: number, b: number): number[] {
   return Array.from({ length: b - a + 1 }, (_, i) => a + i);
 }
 
-/** A cleaned class file, or undefined when the file holds no BLA shield. Throws when the file is not a class file this reader can follow: the caller keeps the original. */
-export function cleanClass(buf: Buffer): { buffer: Buffer; blanked: number; attributes: number } | undefined {
-  if (buf.length < 10 || buf.readUInt32BE(0) !== 0xcafebabe) return undefined;
-  const need = (p: number, n: number): number => {
-    if (p + n > buf.length) throw new Error("class file cut short");
-    return p;
-  };
-  const u2 = (p: number): number => buf.readUInt16BE(need(p, 2));
-  const u4 = (p: number): number => buf.readUInt32BE(need(p, 4));
-  const i4 = (p: number): number => buf.readInt32BE(need(p, 4));
+type Entry = { tag: number; at: number; end: number };
 
-  const count = u2(8);
-  const pool: { tag: number; at: number; end: number }[] = new Array(count);
-  const used = new Set<number>();
-  let p = 10;
-  for (let i = 1; i < count; i++) {
-    const tag = buf[need(p, 1)]!;
-    const at = p;
-    const size = tag === 1 ? 3 + u2(p + 1) : POOL_SIZE[tag];
-    if (!size) throw new Error(`pool tag ${tag}`);
-    p = need(p + size, 0);
-    pool[i] = { tag, at, end: p };
-    if (tag === 7 || tag === 8 || tag === 16 || tag === 19 || tag === 20) used.add(u2(at + 1));
-    else if (tag >= 9 && tag <= 12) used.add(u2(at + 1)).add(u2(at + 3));
-    else if (tag === 15) used.add(u2(at + 2));
-    else if (tag === 17 || tag === 18) used.add(u2(at + 3));
-    if (tag === 5 || tag === 6) i++;
-  }
-  const poolEnd = p;
-  const utf8 = (i: number): string => {
-    const e = pool[i];
-    return e?.tag === 1 ? buf.toString("latin1", e.at + 3, e.end) : "";
-  };
+/** Byte offsets of the pool indexes inside an entry, by tag: class, string, method type, module and package hold one; fields, methods and name-and-type hold two; the rest one at its own place. */
+const REF_OFFSETS: Record<number, number[]> = { 7: [1], 8: [1], 9: [1, 3], 10: [1, 3], 11: [1, 3], 12: [1, 3], 15: [2], 16: [1], 17: [3], 18: [3], 19: [1], 20: [1] };
 
-  const windows = (from: number, to: number): void => {
-    for (let q = from; q + 1 < to; q++) used.add(buf.readUInt16BE(q));
-  };
-  const code = (from: number, to: number): void => {
-    for (let q = from; q < to; ) {
-      const op = buf[q]!;
-      if (op === POOL_U1) used.add(buf[need(q + 1, 1)]!);
-      else if (POOL_U2.has(op)) used.add(u2(q + 1));
-      if (op === 0xc4) q += buf[need(q + 1, 1)] === 0x84 ? 6 : 4;
-      else if (op === 0xaa || op === 0xab) {
-        const base = from + ((q - from + 4) & ~3); // the switch operands align to the start of the code array
-        if (op === 0xaa) q = base + 12 + 4 * (i4(base + 8) - i4(base + 4) + 1);
-        else q = base + 8 + 8 * i4(base + 4);
-      } else q += 1 + (OPERANDS.get(op) ?? 0);
-      need(q, 0);
+/** Reads one class file and records which constant-pool indexes anything in it uses. Throws when the bytes are not a class file it can follow. */
+class ClassReader {
+  readonly pool: Entry[];
+  readonly used = new Set<number>();
+  readonly dropped: [number, number][] = [];
+  attrAt = 0;
+
+  constructor(readonly buf: Buffer) {
+    const count = this.u2(8);
+    this.pool = new Array(count);
+    let p = 10;
+    for (let i = 1; i < count; i++) {
+      const tag = buf[this.need(p, 1)]!;
+      const size = tag === 1 ? 3 + this.u2(p + 1) : POOL_SIZE[tag];
+      if (!size) throw new Error(`pool tag ${tag}`);
+      const end = this.need(p + size, 0);
+      this.pool[i] = { tag, at: p, end };
+      for (const o of REF_OFFSETS[tag] ?? []) this.used.add(this.u2(p + o));
+      p = end;
+      if (tag === 5 || tag === 6) i++;
     }
-  };
-  /** Marks every pool index an attribute list uses and returns where it ends. `dropAt` collects the attributes whose names are BLA's, at class level only. */
-  const attributes = (at: number, drop?: [number, number][]): number => {
+    this.readBody(p);
+  }
+
+  private need(p: number, n: number): number {
+    if (p + n > this.buf.length) throw new Error("class file cut short");
+    return p;
+  }
+  private u2(p: number): number {
+    return this.buf.readUInt16BE(this.need(p, 2));
+  }
+  private u4(p: number): number {
+    return this.buf.readUInt32BE(this.need(p, 4));
+  }
+  private i4(p: number): number {
+    return this.buf.readInt32BE(this.need(p, 4));
+  }
+
+  utf8(i: number): string {
+    const e = this.pool[i];
+    return e?.tag === 1 ? this.buf.toString("latin1", e.at + 3, e.end) : "";
+  }
+
+  /** Class header, interfaces, fields, methods and class attributes. `poolEnd` is where the pool ends. */
+  private readBody(poolEnd: number): void {
+    this.used.add(this.u2(poolEnd + 2)).add(this.u2(poolEnd + 4));
+    let p = poolEnd + 6;
+    const ifaces = this.u2(p);
+    for (let i = 0; i < ifaces; i++) this.used.add(this.u2(p + 2 + 2 * i));
+    p += 2 + 2 * ifaces;
+    for (let pass = 0; pass < 2; pass++) p = this.members(p); // fields, then methods
+    this.attrAt = p;
+    if (this.attributes(p, this.dropped) !== this.buf.length) throw new Error("bytes after the last attribute");
+  }
+
+  /** Fields or methods: access, name, descriptor, attributes. Returns where the list ends. */
+  private members(p: number): number {
+    let q = p + 2;
+    for (let n = this.u2(p); n > 0; n--) {
+      this.used.add(this.u2(q + 2)).add(this.u2(q + 4));
+      q = this.attributes(q + 6);
+    }
+    return q;
+  }
+
+  private windows(from: number, to: number): void {
+    for (let q = from; q + 1 < to; q++) this.used.add(this.buf.readUInt16BE(q));
+  }
+
+  /** The offset after the instruction at `q`; a switch aligns its operands to the start of the code array at `from`. */
+  private next(q: number, from: number, op: number): number {
+    if (op === 0xc4) return q + (this.buf[this.need(q + 1, 1)] === 0x84 ? 6 : 4);
+    if (op !== 0xaa && op !== 0xab) return q + 1 + (OPERANDS.get(op) ?? 0);
+    const base = from + ((q - from + 4) & ~3);
+    return op === 0xaa ? base + 12 + 4 * (this.i4(base + 8) - this.i4(base + 4) + 1) : base + 8 + 8 * this.i4(base + 4);
+  }
+
+  private code(from: number, to: number): void {
+    for (let q = from; q < to; ) {
+      const op = this.buf[q]!;
+      if (op === POOL_U1) this.used.add(this.buf[this.need(q + 1, 1)]!);
+      else if (POOL_U2.has(op)) this.used.add(this.u2(q + 1));
+      q = this.next(q, from, op);
+      this.need(q, 0);
+    }
+  }
+
+  /** A Code attribute: the code, the exception table's catch types, then its own attributes. */
+  private codeAttribute(body: number): void {
+    const codeLen = this.u4(body + 4);
+    this.code(body + 8, body + 8 + codeLen);
+    let t = body + 8 + codeLen;
+    for (let e = this.u2(t); e > 0; e--) this.used.add(this.u2(t + 2 + (e - 1) * 8 + 6));
+    t += 2 + this.u2(t) * 8;
+    this.attributes(t);
+  }
+
+  /** Marks every pool index an attribute list uses and returns where it ends. `drop` collects the attributes whose names are BLA's, at class level only. */
+  private attributes(at: number, drop?: [number, number][]): number {
     let q = at + 2;
-    for (let n = u2(at); n > 0; n--) {
-      const name = u2(q);
-      const len = u4(q + 2);
+    for (let n = this.u2(at); n > 0; n--) {
+      const name = this.u2(q);
       const body = q + 6;
-      const end = need(body + len, 0);
-      if (drop && BLA_ATTRIBUTE.test(utf8(name))) drop.push([q, end]);
+      const end = this.need(body + this.u4(q + 2), 0);
+      const kind = this.utf8(name);
+      if (drop && BLA_ATTRIBUTE.test(kind)) drop.push([q, end]);
       else {
-        used.add(name);
-        const kind = utf8(name);
-        if (kind === "Code") {
-          const codeLen = u4(body + 4);
-          code(body + 8, body + 8 + codeLen);
-          let t = body + 8 + codeLen;
-          for (let e = u2(t); e > 0; e--) used.add(u2(t + 2 + (e - 1) * 8 + 6));
-          t += 2 + u2(t) * 8;
-          attributes(t);
-        } else if (kind === "SourceFile") used.add(u2(body));
-        else if (kind !== "LineNumberTable") windows(body, end);
+        this.used.add(name);
+        if (kind === "Code") this.codeAttribute(body);
+        else if (kind === "SourceFile") this.used.add(this.u2(body));
+        else if (kind !== "LineNumberTable") this.windows(body, end);
       }
       q = end;
     }
     return q;
-  };
-
-  p = poolEnd + 6;
-  used.add(u2(poolEnd + 2)).add(u2(poolEnd + 4));
-  const ifaces = u2(p);
-  for (let i = 0; i < ifaces; i++) used.add(u2(p + 2 + 2 * i));
-  p += 2 + 2 * ifaces;
-  for (let pass = 0; pass < 2; pass++) {
-    // fields, then methods: access, name, descriptor, attributes
-    let q = p + 2;
-    for (let n = u2(p); n > 0; n--) {
-      used.add(u2(q + 2)).add(u2(q + 4));
-      q = attributes(q + 6);
-    }
-    p = q;
   }
-  const attrAt = p;
-  const dropped: [number, number][] = [];
-  const classEnd = attributes(attrAt, dropped);
-  if (classEnd !== buf.length) throw new Error("bytes after the last attribute");
 
-  const dead = pool.map((e, i) => (e?.tag === 1 && !used.has(i) ? i : 0)).filter(Boolean);
-  const hasShield = dropped.length > 0 || dead.some((i) => LURE.test(utf8(i)) || SHIELD_ONE.test(utf8(i)));
-  if (!hasShield) return undefined;
+  /** Indexes of Utf8 entries nothing uses. */
+  dead(): number[] {
+    return this.pool.map((e, i) => (e?.tag === 1 && !this.used.has(i) ? i : 0)).filter(Boolean);
+  }
+}
 
+/** The class bytes with the dead Utf8 entries emptied (tag, length 0) and the dropped attributes cut out; the attribute count is set again. */
+function rebuild(r: ClassReader, dead: number[]): Buffer {
+  const { buf } = r;
   const parts: Buffer[] = [buf.subarray(0, 10)];
   let from = 10;
   for (const i of dead) {
-    const e = pool[i]!;
+    const e = r.pool[i]!;
     parts.push(buf.subarray(from, e.at), Buffer.from([1, 0, 0]));
     from = e.end;
   }
-  parts.push(buf.subarray(from, attrAt));
-  const left = u2(attrAt) - dropped.length;
+  parts.push(buf.subarray(from, r.attrAt));
+  const left = buf.readUInt16BE(r.attrAt) - r.dropped.length;
   parts.push(Buffer.from([left >> 8, left & 255]));
-  from = attrAt + 2;
-  for (const [s, e] of dropped) {
+  from = r.attrAt + 2;
+  for (const [s, e] of r.dropped) {
     parts.push(buf.subarray(from, s));
     from = e;
   }
   parts.push(buf.subarray(from));
-  return { buffer: Buffer.concat(parts), blanked: dead.length, attributes: dropped.length };
+  return Buffer.concat(parts);
+}
+
+/** A cleaned class file, or undefined when the file holds no BLA shield. Throws when the file is not a class file this reader can follow: the caller keeps the original. */
+export function cleanClass(buf: Buffer): { buffer: Buffer; blanked: number; attributes: number } | undefined {
+  if (buf.length < 10 || buf.readUInt32BE(0) !== 0xcafebabe) return undefined;
+  const r = new ClassReader(buf);
+  const dead = r.dead();
+  const hasShield = r.dropped.length > 0 || dead.some((i) => LURE.test(r.utf8(i)) || SHIELD_ONE.test(r.utf8(i)));
+  if (!hasShield) return undefined;
+  return { buffer: rebuild(r, dead), blanked: dead.length, attributes: r.dropped.length };
 }
