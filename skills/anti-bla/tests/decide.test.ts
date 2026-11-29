@@ -170,6 +170,55 @@ if (S & 1) { console.log('x'); }
     expect(reason).toContain("sidecar seal");
   });
 
+  /** A hand-written sealed build of two files: `main.js` hashes `lib.js` and throws when it changed, and the cleaning changes `lib.js` (one seed predicate). */
+  const sealedPair = (name: string, seal: (digest: string) => string, libSeal = ""): string => {
+    const lib = `${libSeal}const S = 4 | (1 === 1 ? 1 : 0);\nif (S & 1) { exports.v = 41; }\nexports.w = 1;\n`;
+    const head = 'const fs = require("node:fs");\nconst crypto = require("node:crypto");\n';
+    const main = `${head}${seal(createHash("sha256").update(lib).digest("hex"))}console.log(JSON.stringify([require("./lib.js").v, require("./lib.js").w]));\n`;
+    return app(name, { "main.js": main, "lib.js": lib, "data.txt": "data" }, "main.js");
+  };
+  const sameOutput = (a: string, b: string): void => {
+    const out = (d: string) => Bun.spawnSync(["node", "main.js"], { cwd: d });
+    expect(out(b).stdout.toString()).toBe(out(a).stdout.toString());
+    expect(out(a).stdout.toString().trim()).toBe("[41,1]");
+  };
+
+  test("sealed, sidecar shape: the seal check is cut, the copy runs with the same output, and the verdict is hardened", () => {
+    const dir = sealedPair("seal-cut-sidecar", (digest) => `(function () {
+  const h = crypto.createHash("sha256").update(fs.readFileSync(__dirname + "/lib.js")).digest("hex");
+  if (h !== "${digest}") throw new Error("integrity binding mismatch");
+})();
+`);
+    const work = join(tmp, "w-seal-cut-sidecar");
+    const r = run(dir, { work, rea: LIMITED });
+    expect(r.verdict).toBe("hardened");
+    expect(r.decision?.readView).toBeFalsy();
+    expect(r.decision?.proof?.runs).toBe("equal");
+    expect(r.notes.join("\n")).toContain("seal checks");
+    const clean = readFileSync(join(r.prepared, "main.js"), "utf8");
+    expect(clean).not.toContain("integrity binding mismatch");
+    expect(readFileSync(join(r.prepared, "lib.js"), "utf8")).not.toContain("S & 1");
+    sameOutput(dir, r.prepared);
+  });
+
+  test("sealed, self-seal shape: the digest call and its check function are cut, and the copy runs with the same output", () => {
+    // BLA's self-seal marks two or more files: each has a check function and a digest call, here over the other file or a data file
+    const check = (file: string, digest: string): string => `function measureIntegrityOne() {
+  const h = require("node:crypto").createHash("sha256").update(require("node:fs").readFileSync(__dirname + "/${file}")).digest("hex");
+  if (h !== "${digest}") throw new Error("integrity check failed");
+  return parseInt(h.slice(0, 8), 16) >>> 0;
+}
+var sealDigest = (measureIntegrityOne() ^ 0) >>> 0;
+`;
+    const dir = sealedPair("seal-cut-self", (digest) => check("lib.js", digest), check("data.txt", createHash("sha256").update("data").digest("hex")));
+    const work = join(tmp, "w-seal-cut-self");
+    const r = run(dir, { work, rea: LIMITED });
+    expect(r.verdict).toBe("hardened");
+    expect(r.decision?.readView).toBeFalsy();
+    expect(readFileSync(join(r.prepared, "main.js"), "utf8")).not.toContain("integrity check failed");
+    sameOutput(dir, r.prepared);
+  });
+
   test("key 2 off: node runs no JS entry of the target, or the original does not run in the sandbox", () => {
     const py = app("py-app", { "main.py": "print(1)\n" }, "main.py");
     const a = run(py, { work: join(tmp, "w-py"), rea: LIMITED });

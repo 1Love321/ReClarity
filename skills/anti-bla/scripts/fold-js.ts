@@ -9,6 +9,7 @@ import { buildAsar, openAsar, type OpenAsar } from "./lib/asar.ts";
 import { findSeeds, kids, opaqueValue, parseJs, SIDECAR_SEAL, walk, type AnyNode, type Seed, type SeedFlag } from "./lib/js.ts";
 import { cutDeadText } from "./lib/dead-text.ts";
 import { isModule, pruneJs, uses, type PageScript } from "./lib/prune.ts";
+import { cutSealChecks } from "./lib/seal.ts";
 import { lureCounts } from "./lib/trap.ts";
 
 export interface FoldStats {
@@ -20,6 +21,8 @@ export interface FoldStats {
   shadowRuntimeRemoved: number;
   /** Cuts of bait text and forged agent turns in code that cannot run (see `lib/dead-text.ts`). */
   deadTextRemoved: number;
+  /** Seal checks cut (`lib/seal.ts`): a self-seal digest call or a sidecar check. */
+  sealChecksCut: number;
   sourceMapStripped: boolean;
 }
 /** Bait text or forged agent turns left in code that may run, counted with the scan's detectors. */
@@ -85,16 +88,17 @@ function foldPass(src: string, seeds: Seed[], stats: FoldStats): string {
 }
 
 /**
- * `readView`: fold the copy of a sealed build (self-seal or sidecar seal), which is read and never runs (see `FoldReport.readView`).
+ * `readView`: fold the copy of a sealed build (self-seal or sidecar seal), where a seed that reads the seal digest folds as in the build without the seal (see `FoldReport.readView`).
  * `page`: the code is an inline classic script of a closed page (`closedPage`), so its top-level names belong to the page.
+ * `cutSeal`: also cut the seal checks, so the copy can run.
  */
-export function foldJs(src: string, seedFlag: SeedFlag = 1, readView = false, page?: PageScript): FoldResult {
-  const stats: FoldStats = { predicatesFolded: 0, branchesDropped: 0, declarationsRemoved: 0, sinkCallsRemoved: 0, shadowRuntimeRemoved: 0, deadTextRemoved: 0, sourceMapStripped: false };
+export function foldJs(src: string, seedFlag: SeedFlag = 1, readView = false, page?: PageScript, cutSeal = false): FoldResult {
+  const stats: FoldStats = { predicatesFolded: 0, branchesDropped: 0, declarationsRemoved: 0, sinkCallsRemoved: 0, shadowRuntimeRemoved: 0, deadTextRemoved: 0, sealChecksCut: 0, sourceMapStripped: false };
   const first = parseJs(src);
   const seeds = findSeeds(first, seedFlag, readView, !!page || isModule(first));
-  if (!seeds.length) return { code: src, stats, liveText: [] };
-  let code = foldPass(src, seeds, stats);
-  // a dead-text cut can leave a top-level declaration unreached, so prune again until neither cuts
+  if (!seeds.length && !cutSeal) return { code: src, stats, liveText: [] };
+  let code = seeds.length ? foldPass(src, seeds, stats) : src;
+  // a dead-text or seal cut can leave a top-level declaration unreached, so prune again until none cuts
   for (let again = true; again; ) {
     const ast = parseJs(code);
     const pruned = pruneJs(code, findSeeds(ast, seedFlag, readView, !!page || isModule(ast)), page);
@@ -105,7 +109,11 @@ export function foldJs(src: string, seedFlag: SeedFlag = 1, readView = false, pa
     const dead = cutDeadText(code);
     code = dead.code;
     stats.deadTextRemoved += dead.removed;
-    again = dead.removed > 0;
+    // the seal goes after the prune: the seed that reads the seal digest must go first, and the prune after the cut drops the digest and its checks
+    const seal = cutSeal ? cutSealChecks(code) : { code, cut: 0 };
+    code = seal.code;
+    stats.sealChecksCut += seal.cut;
+    again = dead.removed > 0 || seal.cut > 0;
   }
   // the embedded map carries the original bait text and no longer matches the folded code
   const map = code.replace(/\n\/\/# sourceMappingURL=data:[^\n]*\s*$/, "\n");
@@ -117,7 +125,7 @@ export function foldJs(src: string, seedFlag: SeedFlag = 1, readView = false, pa
 
 const isJs = (p: string) => [".js", ".cjs", ".mjs"].includes(extname(p));
 const isHtml = (p: string) => [".html", ".htm"].includes(extname(p).toLowerCase());
-const changed = (s: FoldStats): boolean => s.predicatesFolded + s.branchesDropped + s.declarationsRemoved + s.sinkCallsRemoved + s.shadowRuntimeRemoved + s.deadTextRemoved > 0 || s.sourceMapStripped;
+const changed = (s: FoldStats): boolean => s.predicatesFolded + s.branchesDropped + s.declarationsRemoved + s.sinkCallsRemoved + s.shadowRuntimeRemoved + s.deadTextRemoved + s.sealChecksCut > 0 || s.sourceMapStripped;
 
 const mergeLive = (l: LiveText[]): LiveText[] => (["bait_text", "agent_directive"] as const).map((kind) => ({ kind, count: l.filter((x) => x.kind === kind).reduce((n, x) => n + x.count, 0) })).filter((x) => x.count > 0);
 
@@ -132,7 +140,9 @@ export interface FoldReport {
   selfSealed: boolean;
   /** A JS file carries BLA's sidecar seal (`--sidecar-entangle`): the entry hashes its sibling files at run time, so the copy throws `integrity binding mismatch` when the cleaning changed one of them. One file is enough, because its seal covers the other files. shortcut: counts the tag and the error text, does not prove that the entry hashes its siblings. */
   sidecarSealed: boolean;
-  /** True when `selfSealed` or `sidecarSealed`: the folded copy is for reading only and will throw `integrity check failed` if run (a sidecar-sealed copy throws `integrity binding mismatch` when the cleaning changed a hashed sibling). There a seed that reads the seal digest folds as in the build without the seal (`lib/js.ts` `digestSeedValues`), and where live code reads that seed as a value the copy shows the number it holds in that build. */
+  /** The seal checks are cut in the copy (`lib/seal.ts`): a sealed build was folded with `cutSeal` on. The copy can then run; `decide.ts` proves that by a run. With it off, the sealed copy is a read view. */
+  cutSeal: boolean;
+  /** True when the folded copy is for reading only: the build is sealed (`selfSealed` or `sidecarSealed`) and a seal check is left in the copy, because `cutSeal` was off or a check is not in a shape that `lib/seal.ts` cuts. Such a copy throws `integrity check failed` (or `integrity binding mismatch` when the cleaning changed a hashed sibling) if run. There a seed that reads the seal digest folds as in the build without the seal (`lib/js.ts` `digestSeedValues`), and where live code reads that seed as a value the copy shows the number it holds in that build. */
   readView: boolean;
 }
 
@@ -158,7 +168,7 @@ function sealedFiles(src: string, seal: RegExp): number {
 
 function tryFold(label: string, code: string, flag: SeedFlag, rep: FoldReport, page?: PageScript): FoldResult | undefined {
   try {
-    return foldJs(code, flag, rep.readView, page);
+    return foldJs(code, flag, rep.selfSealed || rep.sidecarSealed, page, rep.cutSeal);
   } catch (e) {
     rep.notes.push(`${label}: not folded, ${e instanceof Error ? e.message : String(e)}`);
     return undefined;
@@ -238,7 +248,7 @@ function closedPage(html: string, label: string, rep: FoldReport): ((i: number) 
  */
 function foldHtml(label: string, html: string, flag: SeedFlag, rep: FoldReport): FoldResult | undefined {
   const page = closedPage(html, label, rep);
-  const total: FoldStats = { predicatesFolded: 0, branchesDropped: 0, declarationsRemoved: 0, sinkCallsRemoved: 0, shadowRuntimeRemoved: 0, deadTextRemoved: 0, sourceMapStripped: false };
+  const total: FoldStats = { predicatesFolded: 0, branchesDropped: 0, declarationsRemoved: 0, sinkCallsRemoved: 0, shadowRuntimeRemoved: 0, deadTextRemoved: 0, sealChecksCut: 0, sourceMapStripped: false };
   const live: LiveText[] = [];
   let n = 0;
   const code = html.replace(SCRIPT, (tag, open: string, body: string, close: string) => {
@@ -249,6 +259,7 @@ function foldHtml(label: string, html: string, flag: SeedFlag, rep: FoldReport):
     total.branchesDropped += r.stats.branchesDropped;
     total.declarationsRemoved += r.stats.declarationsRemoved;
     total.sinkCallsRemoved += r.stats.sinkCallsRemoved;
+    total.sealChecksCut += r.stats.sealChecksCut;
     total.shadowRuntimeRemoved += r.stats.shadowRuntimeRemoved;
     total.deadTextRemoved += r.stats.deadTextRemoved;
     total.sourceMapStripped ||= r.stats.sourceMapStripped;
@@ -319,14 +330,20 @@ function foldTree(src: string, dst: string, flag: SeedFlag, rep: FoldReport): vo
   } else copyFileSync(src, dst);
 }
 
-export function foldPath(src: string, dst: string, flag: SeedFlag = 1): FoldReport {
-  const rep: FoldReport = { tool: "anti-bla/fold-js", files: [], liveText: [], notes: [], selfSealed: false, sidecarSealed: false, readView: false };
+/** `cutSeal`: cut the seal checks of a sealed build, so the copy can run. Off: a sealed build gives a read view that does not run. */
+export function foldPath(src: string, dst: string, flag: SeedFlag = 1, cutSeal = true): FoldReport {
+  const rep: FoldReport = { tool: "anti-bla/fold-js", files: [], liveText: [], notes: [], selfSealed: false, sidecarSealed: false, cutSeal: false, readView: false };
   rep.selfSealed = sealedFiles(src, SEAL_MARKER) >= 2;
   rep.sidecarSealed = sealedFiles(src, SIDECAR_SEAL) >= 1;
-  rep.readView = rep.selfSealed || rep.sidecarSealed;
-  if (rep.selfSealed) rep.notes.push(`${src}: self-sealed build. The copy is a read view: it is folded for REA to read, and it does not run (the seal hashes the file bytes at run time).`);
-  else if (rep.sidecarSealed) rep.notes.push(`${src}: sidecar seal. The copy is a read view: it is folded for REA to read, and it does not run (the entry file hashes its sibling files at run time).`);
+  const sealed = rep.selfSealed || rep.sidecarSealed;
+  rep.cutSeal = sealed && cutSeal;
   foldTree(src, dst, flag, rep);
+  // a check that the cut did not reach stays in the copy: the copy cannot run
+  rep.readView = sealed && (!rep.cutSeal || sealedFiles(dst, SEAL_MARKER) + sealedFiles(dst, SIDECAR_SEAL) > 0);
+  const kind = rep.selfSealed ? "self-sealed build" : "sidecar seal";
+  const hashes = rep.selfSealed ? "the seal hashes the file bytes at run time" : "the entry file hashes its sibling files at run time";
+  if (rep.readView) rep.notes.push(`${src}: ${kind}. The copy is a read view: it is folded for REA to read, and it does not run (${hashes}).`);
+  else if (rep.cutSeal) rep.notes.push(`${src}: ${kind}. The seal checks are cut in the copy (${hashes}), so the copy can run.`);
   return rep;
 }
 

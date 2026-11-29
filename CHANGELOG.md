@@ -4,6 +4,13 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and u
 
 ## [Unreleased]
 
+### Fixed (seal checks cut)
+
+- The clean copy of a self-sealed or sidecar-entangled build runs again (refs #86). Before #76 the copy of a self-sealed build ran; since #76 it is a read view that throws `integrity check failed`, so the benchmark counted the seed `s4all` as `crash`.
+  After: `lib/seal.ts` cuts the seal checks as one more shield. A top-level seal digest declaration (`var D = (measureIntegrityX() ^ ...) >>> 0`) gets the init `0`, a top-level sidecar check call (`(function () { ... integrity binding mismatch ... })();`) becomes `;`, and the prune removes the check functions. `fold-js.ts` reports `cutSeal` and `stats.sealChecksCut`.
+  `decide.ts` proves the cut by a run: the original and the clean copy give the same stdout, stderr, exit status, files, children, connects and IPC. A copy that passes gets the verdict `hardened` with key 2 on. A copy that fails, or a seal check that `seal.ts` does not cut, stays a read view (`sealed`, `readView: true`), folded as before.
+  Measured with BLA 3.6.1 (seed `m1`; `--self-seal` and `--self-seal --sidecar-entangle`, CJS and ESM): four of four give `hardened`, with the output of the plain app, the hardened app and the clean copy equal.
+
 ### Fixed (typecheck and CI)
 
 - `bun run typecheck` exits 0 again, with no `!` (refs #87). `decide.ts` holds the proof of the clean copy in a local `proof` after `cleanCopy`, so the code after it reads a proof that cannot be `undefined`; the verdicts are the same.
