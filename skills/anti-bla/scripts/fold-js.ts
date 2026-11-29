@@ -93,6 +93,7 @@ export function foldJs(src: string, seedFlag: SeedFlag = 1): FoldResult {
 }
 
 const isJs = (p: string) => [".js", ".cjs", ".mjs"].includes(extname(p));
+const isHtml = (p: string) => [".html", ".htm"].includes(extname(p).toLowerCase());
 const changed = (s: FoldStats): boolean => s.predicatesFolded + s.branchesDropped + s.declarationsRemoved + s.sinkCallsRemoved + s.shadowRuntimeRemoved > 0 || s.sourceMapStripped;
 
 export interface FoldReport {
@@ -134,6 +135,34 @@ function tryFold(label: string, code: string, flag: SeedFlag, rep: FoldReport): 
   }
 }
 
+const SCRIPT = /(<script\b[^>]*>)([\s\S]*?)(<\/script\s*>)/gi;
+const JS_TYPE = /^(|module|text\/javascript|application\/javascript|text\/ecmascript|application\/ecmascript)$/i;
+
+/** Inline `<script>` bodies (no `src`, JS type) of an HTML page go through foldJs; every other byte stays. shortcut: a regex finds the tags, so `<script>` inside an HTML comment is read as a tag; use an HTML parser if that ever matters. */
+function foldHtml(label: string, html: string, flag: SeedFlag, rep: FoldReport): FoldResult | undefined {
+  const total: FoldStats = { predicatesFolded: 0, branchesDropped: 0, declarationsRemoved: 0, sinkCallsRemoved: 0, shadowRuntimeRemoved: 0, sourceMapStripped: false };
+  let n = 0;
+  const code = html.replace(SCRIPT, (tag, open: string, body: string, close: string) => {
+    const type = /\btype\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i.exec(open);
+    if (/\bsrc\s*=/i.test(open) || (type && !JS_TYPE.test((type[1] ?? type[2] ?? type[3] ?? "").trim())) || !body.trim()) return tag;
+    const r = tryFold(`${label}#script${++n}`, body, flag, rep);
+    if (!r || !changed(r.stats)) return tag;
+    total.predicatesFolded += r.stats.predicatesFolded;
+    total.branchesDropped += r.stats.branchesDropped;
+    total.declarationsRemoved += r.stats.declarationsRemoved;
+    total.sinkCallsRemoved += r.stats.sinkCallsRemoved;
+    total.shadowRuntimeRemoved += r.stats.shadowRuntimeRemoved;
+    total.sourceMapStripped ||= r.stats.sourceMapStripped;
+    return open + r.code + close;
+  });
+  return changed(total) ? { code, stats: total } : undefined;
+}
+
+/** Fold one source file by kind: JS as a whole, HTML by its inline scripts. */
+function foldSource(label: string, path: string, text: string, flag: SeedFlag, rep: FoldReport): FoldResult | undefined {
+  return isHtml(path) ? foldHtml(label, text, flag, rep) : tryFold(label, text, flag, rep);
+}
+
 function foldTree(src: string, dst: string, flag: SeedFlag, rep: FoldReport): void {
   if (statSync(src).isDirectory()) {
     mkdirSync(dst, { recursive: true });
@@ -161,8 +190,8 @@ function foldTree(src: string, dst: string, flag: SeedFlag, rep: FoldReport): vo
       asar = openAsar(src);
       const entries = asar.files.map((f) => {
         const data = f.node.unpacked || f.node.link !== undefined ? undefined : asar!.read(f);
-        if (!data || !isJs(f.path) || f.path.includes("node_modules/")) return { path: f.path, node: f.node, data };
-        const r = tryFold(`${src}!${f.path}`, data.toString("utf8"), flag, rep);
+        if (!data || !(isJs(f.path) || isHtml(f.path)) || f.path.includes("node_modules/")) return { path: f.path, node: f.node, data };
+        const r = foldSource(`${src}!${f.path}`, f.path, data.toString("utf8"), flag, rep);
         if (!r || !changed(r.stats)) return { path: f.path, node: f.node, data };
         folded.push({ path: `${src}!${f.path}`, stats: r.stats });
         const { integrity: _stale, ...node } = f.node as typeof f.node & { integrity?: unknown };
@@ -176,9 +205,9 @@ function foldTree(src: string, dst: string, flag: SeedFlag, rep: FoldReport): vo
     } finally {
       asar?.close();
     }
-  } else if (isJs(src)) {
+  } else if (isJs(src) || isHtml(src)) {
     const text = readFileSync(src, "utf8");
-    const r = tryFold(src, text, flag, rep);
+    const r = foldSource(src, src, text, flag, rep);
     writeFileSync(dst, r?.code ?? text);
     if (r && changed(r.stats)) rep.files.push({ path: src, stats: r.stats });
   } else copyFileSync(src, dst);
