@@ -25,8 +25,9 @@ const blas = opts("--bla").map((s) => s.split("=") as [string, string]);
 const seedFilter = opts("--seeds")[0]?.split(",");
 const outFile = opts("--out")[0];
 const reaCmd = opts("--rea")[0];
+const reaSeconds = Number(opts("--rea-seconds")[0] ?? 600);
 if (!lasik || !blas.length) {
-  console.error("usage: bun bench-lasik.ts --bla <ver>=<bla bin> [--bla ...] --lasik <lasik dist/cli.js> --work <dir> [--seeds s1,s2] [--rea 'rea analyze-javascript-application {target}'] [--out file.json]");
+  console.error("usage: bun bench-lasik.ts --bla <ver>=<bla bin> [--bla ...] --lasik <lasik dist/cli.js> --work <dir> [--seeds s1,s2] [--rea 'rea analyze-javascript-application {target}' [--rea-seconds 600: bound per REA run; a REA that does not end in time gives status failed]] [--out file.json]");
   process.exit(64);
 }
 
@@ -166,18 +167,21 @@ function jsRows(ver: string, bla: string): Record<string, Cell[]> {
   return rows;
 }
 
-/** REA on the hardened seed s1 through `run.ts`: the last run of REA is the one on the clean copy when there is one. ok: exit 0, no limit. limit: exit 0, REA names a limit. failed: other. */
+/** REA on the hardened seed s1 through `run.ts`: the last run of REA is the one on the clean copy when there is one. ok: exit 0, no limit. limit: exit 0, REA names a limit. failed: other, with the reason; a REA that does not end in `--rea-seconds` is killed and fails. */
 export interface ReaStatus {
   verdict: string;
   status: "ok" | "limit" | "failed";
+  reason?: string;
 }
 function reaStatus(ver: string, bla: string, rea: string): ReaStatus {
   const dist = buildJs(ver, bla, "s1");
-  const rep = run(dist, { work: join(work, ver, "rea"), rea });
+  const rep = run(dist, { work: join(work, ver, "rea"), rea: `timeout -s KILL ${reaSeconds} ${rea} < /dev/null` });
   const last = rep.attempts.at(-1);
   const status = !last || last.exitCode !== 0 ? "failed" : reaLimit(last) ? "limit" : "ok";
-  console.error(`${ver} rea: verdict=${rep.verdict} status=${status}`);
-  return { verdict: rep.verdict ?? "none", status };
+  const killed = last?.exitCode === 137 || last?.exitCode === null;
+  const reason = status !== "failed" ? undefined : killed ? `REA did not end in ${reaSeconds} s and was killed` : last ? `REA exit ${last.exitCode}` : rep.reason ?? "REA did not run";
+  console.error(`${ver} rea: verdict=${rep.verdict} status=${status}${reason ? ` (${reason})` : ""}`);
+  return { verdict: rep.verdict ?? "none", status, ...(reason ? { reason } : {}) };
 }
 
 // ---- ASAR + Python + SQLite release ----

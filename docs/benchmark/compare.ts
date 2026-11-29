@@ -1,7 +1,8 @@
 #!/usr/bin/env bun
 // Compares a new bench-lasik.ts result with the latest recorded one (the newest `date` in results/).
-// Fails (exit 1) when a JS seed or release file that ReClarity got right in the recorded run is not right now,
-// or when the status of REA on the clean copy is worse. Both runs are read at their highest BLA version.
+// Fails (exit 1) when a JS seed or release file that ReClarity got right in the recorded run is not right now.
+// The status of REA on the clean copy is compared only when the new run has one (bench-lasik.ts --rea); a measured
+// status that is worse than the recorded one fails. Both runs are read at their highest BLA version.
 //   bun docs/benchmark/compare.ts <new.json> [--results docs/benchmark/results]
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -30,12 +31,12 @@ function correct(r: Result): Set<string> {
   return new Set([...keys("js"), ...keys("release")]);
 }
 
-/** Reasons the new result is worse than the recorded one; empty when it is not. */
+/** Reasons the new result is worse than the recorded one; empty when it is not. A new run without a REA status never fails on REA. */
 export function regressions(recorded: Result, now: Result): string[] {
   const [was, is] = [correct(recorded), correct(now)];
   const out = [...was].filter((k) => !is.has(k)).map((k) => `lost a correct answer: ${k}`);
   const [a, b] = [recorded.versions[newest(recorded)]!.rea?.status, now.versions[newest(now)]!.rea?.status];
-  if (a && (b === undefined || REA_RANK[b]! < REA_RANK[a]!)) out.push(`REA status on the clean copy: ${a} -> ${b ?? "not measured"}`);
+  if (a && b && REA_RANK[b]! < REA_RANK[a]!) out.push(`REA status on the clean copy: ${a} -> ${b}`);
   return out;
 }
 
@@ -48,5 +49,6 @@ if (import.meta.main) {
   const bad = regressions(recorded, now);
   console.log(`recorded: BLA ${newest(recorded)} (${recorded.date}); now: BLA ${newest(now)} (${now.date})`);
   console.log(bad.length ? bad.join("\n") : "no regression");
+  if (!now.versions[newest(now)]!.rea) console.log("REA status on the clean copy: not measured in this run");
   process.exit(bad.length ? 1 : 0);
 }
