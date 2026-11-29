@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { edges } from "../scripts/decide.ts";
 import { run } from "../scripts/run.ts";
 import { scan } from "../scripts/scan.ts";
-import { FIXTURES, readFixture } from "./fixtures/make.ts";
+import { FIXTURES, SIDECAR_SEALED_ENTRY, readFixture } from "./fixtures/make.ts";
 
 const sandboxWorks = !!Bun.which("bwrap") && Bun.spawnSync(["bwrap", "--ro-bind", "/", "/", "true"]).exitCode === 0;
 const tmp = mkdtempSync(join(tmpdir(), "antibla-decide-"));
@@ -119,6 +119,7 @@ console.log("sealed-ok");
     expect(readFileSync(seen, "utf8").trim().split("\n")).toHaveLength(1);
     expect(r.prepared).toBe(dir);
     expect(r.notes.join("\n")).toContain("one added newline");
+    expect(r.notes.join("\n")).not.toContain("sidecar seal");
     expect(existsSync(join(work, "a-clean"))).toBe(false);
   });
 
@@ -132,6 +133,90 @@ console.log("sealed-ok");
     expect(r.decision?.readView).toBe(true);
     expect(r.notes.join("\n")).toContain("read view");
     expect(readFileSync(join(r.prepared, "a.js"), "utf8")).not.toContain("S & 1");
+  });
+
+  test("sealed by the sidecar seal of fold-js: one entry file with the seal gives a folded read view", () => {
+    const dir = app("sidecar-seal-app", { "main.js": SIDECAR_SEALED_ENTRY, "model.wasm": "sidecar" }, "main.js");
+    const work = join(tmp, "w-sidecar-seal");
+    const r = run(dir, { work, rea: LIMITED });
+    expect(r.verdict).toBe("sealed");
+    expect(r.attempts).toHaveLength(1);
+    expect(r.prepared).toBe(join(work, "a-clean"));
+    expect(r.decision?.readView).toBe(true);
+    expect(r.notes.find((n) => n.startsWith("sealed:"))).toContain("the entry file carries the sidecar seal");
+    expect(readFileSync(join(r.prepared, "main.js"), "utf8")).not.toContain("S & 1");
+  });
+
+  test("sealed by the newline probe and the sidecar seal: the reason keeps its first sentence and also names the seal when the entry hashes a JS file", () => {
+    // a stand-in for a `--sidecar-entangle` entry that hashes a JS sibling (the BLA 3.6.1 sample hashes `model.js`): one added newline breaks it
+    const sibling = "module.exports = 1;\n";
+    const entry = `const fs = require("node:fs");
+const crypto = require("node:crypto");
+const tag = "scn1-602abb445a73216c8044bcdc78f3854b";
+if (crypto.createHash("sha256").update(fs.readFileSync(__dirname + "/b.js")).digest("hex") !== "${createHash("sha256").update(sibling).digest("hex")}") throw new Error("integrity binding mismatch");
+const S = 4 | (1 === 1 ? 1 : 0);
+if (S & 1) { console.log('x'); }
+`;
+    const work = join(tmp, "w-sidecar-hash");
+    const r = run(app("sidecar-hash-app", { "a.js": entry, "b.js": sibling }, "a.js"), { work, rea: LIMITED });
+    expect(r.verdict).toBe("sealed");
+    expect(r.attempts).toHaveLength(1);
+    expect(r.prepared).toBe(join(work, "a-clean"));
+    expect(r.decision?.readView).toBe(true);
+    // the fold note also says "sidecar seal", so read the reason line of decide itself
+    const reason = r.notes.find((n) => n.startsWith("sealed:")) ?? "";
+    expect(reason).toContain("one added newline");
+    expect(reason).toContain("The program checks its own bytes.");
+    expect(reason).toContain("sidecar seal");
+  });
+
+  /** A hand-written sealed build of two files: `main.js` hashes `lib.js` and throws when it changed, and the cleaning changes `lib.js` (one seed predicate). */
+  const sealedPair = (name: string, seal: (digest: string) => string, libSeal = ""): string => {
+    const lib = `${libSeal}const S = 4 | (1 === 1 ? 1 : 0);\nif (S & 1) { exports.v = 41; }\nexports.w = 1;\n`;
+    const head = 'const fs = require("node:fs");\nconst crypto = require("node:crypto");\n';
+    const main = `${head}${seal(createHash("sha256").update(lib).digest("hex"))}console.log(JSON.stringify([require("./lib.js").v, require("./lib.js").w]));\n`;
+    return app(name, { "main.js": main, "lib.js": lib, "data.txt": "data" }, "main.js");
+  };
+  const sameOutput = (a: string, b: string): void => {
+    const out = (d: string) => Bun.spawnSync(["node", "main.js"], { cwd: d });
+    expect(out(b).stdout.toString()).toBe(out(a).stdout.toString());
+    expect(out(a).stdout.toString().trim()).toBe("[41,1]");
+  };
+
+  test("sealed, sidecar shape: the seal check is cut, the copy runs with the same output, and the verdict is hardened", () => {
+    const dir = sealedPair("seal-cut-sidecar", (digest) => `(function () {
+  const h = crypto.createHash("sha256").update(fs.readFileSync(__dirname + "/lib.js")).digest("hex");
+  if (h !== "${digest}") throw new Error("integrity binding mismatch");
+})();
+`);
+    const work = join(tmp, "w-seal-cut-sidecar");
+    const r = run(dir, { work, rea: LIMITED });
+    expect(r.verdict).toBe("hardened");
+    expect(r.decision?.readView).toBeFalsy();
+    expect(r.decision?.proof?.runs).toBe("equal");
+    expect(r.notes.join("\n")).toContain("seal checks");
+    const clean = readFileSync(join(r.prepared, "main.js"), "utf8");
+    expect(clean).not.toContain("integrity binding mismatch");
+    expect(readFileSync(join(r.prepared, "lib.js"), "utf8")).not.toContain("S & 1");
+    sameOutput(dir, r.prepared);
+  });
+
+  test("sealed, self-seal shape: the digest call and its check function are cut, and the copy runs with the same output", () => {
+    // BLA's self-seal marks two or more files: each has a check function and a digest call, here over the other file or a data file
+    const check = (file: string, digest: string): string => `function measureIntegrityOne() {
+  const h = require("node:crypto").createHash("sha256").update(require("node:fs").readFileSync(__dirname + "/${file}")).digest("hex");
+  if (h !== "${digest}") throw new Error("integrity check failed");
+  return parseInt(h.slice(0, 8), 16) >>> 0;
+}
+var sealDigest = (measureIntegrityOne() ^ 0) >>> 0;
+`;
+    const dir = sealedPair("seal-cut-self", (digest) => check("lib.js", digest), check("data.txt", createHash("sha256").update("data").digest("hex")));
+    const work = join(tmp, "w-seal-cut-self");
+    const r = run(dir, { work, rea: LIMITED });
+    expect(r.verdict).toBe("hardened");
+    expect(r.decision?.readView).toBeFalsy();
+    expect(readFileSync(join(r.prepared, "main.js"), "utf8")).not.toContain("integrity check failed");
+    sameOutput(dir, r.prepared);
   });
 
   test("key 2 off: node runs no JS entry of the target, or the original does not run in the sandbox", () => {

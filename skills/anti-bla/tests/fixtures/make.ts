@@ -9,6 +9,13 @@ import { SENTINEL } from "../../scripts/lib/fuses.ts";
 export const FIXTURES = import.meta.dir;
 export const readFixture = (name: string): Buffer => readFileSync(join(FIXTURES, name));
 
+/** A stand-in for the entry file of a BLA `--sidecar-entangle` build without `--self-seal`: BLA's public seed tag and the text of its error (`shields/runtime/sidecar-entangle.js`, read in 3.6.1) in a check that never fires, and one seed predicate for the fold to remove. */
+export const SIDECAR_SEALED_ENTRY = `const S = 4 | (1 === 1 ? 1 : 0);
+if (S & 1) { console.log('x'); }
+const tag = "scn1-602abb445a73216c8044bcdc78f3854b";
+if (new Error("integrity binding mismatch").message.length < 0) throw 1;
+`;
+
 /** ASAR with the app files plus `decoys` "enclave shard" entries under one directory, with a header over REA's 16 MiB limit (the cleaner cuts only when REA refuses the archive as it is). */
 export function floodAsar(decoys = 150): Buffer {
   const pad = "a".repeat(256);

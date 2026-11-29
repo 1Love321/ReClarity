@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { foldJs, foldPath } from "../scripts/fold-js.ts";
 import { buildAsar, openAsar } from "../scripts/lib/asar.ts";
 import { scan } from "../scripts/scan.ts";
-import { readFixture } from "./fixtures/make.ts";
+import { SIDECAR_SEALED_ENTRY, readFixture } from "./fixtures/make.ts";
 
 const tmp = mkdtempSync(join(tmpdir(), "antibla-fold-"));
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
@@ -132,11 +132,18 @@ describe("fold-js keeps behavior it cannot prove unchanged", () => {
     expect(foldJs(code).stats.sinkCallsRemoved).toBe(2);
   });
 
-  test("a name that is rebound or not const is never treated as a seed", () => {
+  test("a name that is rebound or written again is never treated as a seed", () => {
     const shadowed = "const flags = Number(process.argv[2]) | 1;\nfunction check(flags) { if ((flags & 1) === 1) return 'odd'; return 'even'; }\nmodule.exports = { check };\n";
     expect(load(foldJs(shadowed).code).check!(2)).toBe("even");
     const reassigned = "let h = 7 | 1;\nh = h + 1;\nfunction f() { if ((h & 1) === 0) return 'even'; return 'odd'; }\nmodule.exports = { f };\n";
     expect(load(foldJs(reassigned).code).f!()).toBe("even");
+  });
+
+  test("a var seed folds only in a module or CommonJS file, and only when nothing writes it", () => {
+    const f = "function f() { if ((S & 1) === 0) return 'even'; return 'odd'; }\n";
+    expect(foldJs(`var S = 0x4e | 1;\n${f}module.exports = { f };\n`).stats.branchesDropped).toBe(1);
+    expect(foldJs(`var S = 0x4e | 1;\nS = 2;\n${f}module.exports = { f };\n`).stats.branchesDropped).toBe(0);
+    expect(foldJs(`var S = 0x4e | 1;\n${f}f();\n`).stats.branchesDropped).toBe(0);
   });
 
   test("a literal `| 1` seed folds exactly (BLA 3.6.1), an unmasked left side does not", () => {
@@ -375,6 +382,23 @@ test("foldPath folds a self-sealed build into a read view and marks the report",
   const out = readFileSync(join(tmp, "sealed-out/a.js"), "utf8");
   expect(out.length).toBeLessThan(body.length);
   expect(out).not.toContain("S & 1");
+});
+
+test("foldPath marks a sidecar-sealed build as a read view: one entry file with the seal is enough, and selfSealed stays false", () => {
+  const d = join(tmp, "sidecar-sealed");
+  mkdirSync(d, { recursive: true });
+  writeFileSync(join(d, "main.js"), SIDECAR_SEALED_ENTRY);
+  writeFileSync(join(d, "model.wasm"), "sidecar");
+  const rep = foldPath(d, join(tmp, "sidecar-sealed-out"));
+  expect(rep.selfSealed).toBe(false);
+  expect(rep.sidecarSealed).toBe(true);
+  expect(rep.readView).toBe(true);
+  expect(rep.notes.join("\n")).toContain("sidecar seal");
+  expect(rep.notes.join("\n")).toContain("does not run");
+  const out = readFileSync(join(tmp, "sidecar-sealed-out/main.js"), "utf8");
+  expect(out.length).toBeLessThan(SIDECAR_SEALED_ENTRY.length);
+  expect(out).not.toContain("S & 1");
+  expect(readFileSync(join(tmp, "sidecar-sealed-out/model.wasm"), "utf8")).toBe("sidecar");
 });
 
 test("a read view folds a seed that reads the seal digest (BLA 3.6.1), and only a read view does", () => {

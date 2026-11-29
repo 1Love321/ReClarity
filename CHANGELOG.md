@@ -9,17 +9,72 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and u
 - `skills/anti-bla/bin/rea`, a `rea` shim that runs the real REA once, judges the result with `decide.ts`, and runs REA again on the clean copy only for a `hardened` verdict. All other results keep the stdout and the exit code of REA. It adds one `[reclarity]` line on stderr. `RECLARITY=off` gives plain REA.
 - `skills/anti-bla/scripts/mcp-proxy.ts`, the same decision for the `analyze_javascript_application` result of the REA MCP server, for agents that never run `rea` in a shell.
 - `skills/anti-bla/scripts/install.ts` copies the shim before the real REA on `PATH`, wraps the MCP launchers that `rea setup` registered (through `rea mcp add --command`), reports both with `--check`, and undoes both with `--remove`. No hook, no agent settings, and no shell profile change.
-- `decide.ts` exports `summary()`, the one line for a verdict; its `d.proof` types now narrow, so `bun run typecheck` passes again.
+- `decide.ts` exports `summary()`, the one line for a verdict.
+
+### Fixed (seal checks cut)
+
+- The clean copy of a self-sealed or sidecar-entangled build runs again (refs #86). Before #76 the copy of a self-sealed build ran; since #76 it is a read view that throws `integrity check failed`, so the benchmark counted the seed `s4all` as `crash`.
+  After: `lib/seal.ts` cuts the seal checks as one more shield. A top-level seal digest declaration (`var D = (measureIntegrityX() ^ ...) >>> 0`) gets the init `0`, a top-level sidecar check call (`(function () { ... integrity binding mismatch ... })();`) becomes `;`, and the prune removes the check functions. `fold-js.ts` reports `cutSeal` and `stats.sealChecksCut`.
+  `decide.ts` proves the cut by a run: the original and the clean copy give the same stdout, stderr, exit status, files, children, connects and IPC. A copy that passes gets the verdict `hardened` with key 2 on. A copy that fails, or a seal check that `seal.ts` does not cut, stays a read view (`sealed`, `readView: true`), folded as before.
+  Measured with BLA 3.6.1 (seed `m1`; `--self-seal` and `--self-seal --sidecar-entangle`, CJS and ESM): four of four give `hardened`, with the output of the plain app, the hardened app and the clean copy equal.
+
+### Fixed (typecheck and CI)
+
+- `bun run typecheck` exits 0 again, with no `!` (refs #87). `decide.ts` holds the proof of the clean copy in a local `proof` after `cleanCopy`, so the code after it reads a proof that cannot be `undefined`; the verdicts are the same.
+- `.github/workflows/ci.yml` runs `bun run typecheck` and `bun test --timeout 60000` (in `skills/anti-bla`, `skills/setup-clarity` and `skills/untrusted-repo-read`) on each pull request and each push to `main`. `.sentrux/baseline.json` is the structural baseline of `sentrux gate`.
 
 ### Added (newest BLA)
 
 - Benchmark run on BLA 3.6.1, the newest `bla-agents` release (refs #61, closes #61): `docs/benchmark/results/bla-3.6.1.json`. ReClarity: 4 of 5 JS seeds correct (`s4all` is a self-seal read view that does not run), 3 of 3 release files correct, release ASAR header 687 B. LASIK: 0 of 5 and 2 of 3. REA 6.10.1 on the hardened `s1` build: verdict `limited-real`, status `limit`. `BLA_VERSION` in `scan.ts` is now `3.6.1` (newest BLA checked); the signature shapes in `references/signatures.md` are still the 3.2.2 ones.
 - `bench-lasik.ts` takes `--rea "<REA command with {target}>"` and records the verdict and the REA status (`ok`, `limit`, `failed` with a reason) of `run.ts` on the hardened `s1` build; stdin of REA is `/dev/null`, and `--rea-seconds` (default 600) bounds each REA run: a REA that does not end is killed and gives `failed`. `docs/benchmark/compare.ts` compares a new result with the latest recorded one and exits 1 when a JS seed or release file that ReClarity got right is lost, or when a measured REA status is worse; a run without a REA status never fails on REA. The workflow `.github/workflows/bla-newest.yml` (weekly and on demand) installs the newest `bla-agents` and REA 6.10.1, runs the benchmark with `--rea` and `--rea-seconds 1500`, and runs the comparison.
 
+### Fixed (GGUF from BLA 3.6.1)
+
+- The scan finds the shield in a GGUF file from BLA 3.6.1, and the clean copy removes it (refs #82).
+  Before: `lib/model.ts` acted only when the file held the nesting breaker key `enclave.nesting.breaker` that BLA 3.1.0 writes. BLA 3.6.1 writes no breaker into a GGUF file, so the scan gave score 0 and level `none`, and the clean copy was byte-identical to the input (7,040 B) with the `BLA-MODEL-SHIELD` text in it.
+  What BLA 3.6.1 adds (`dist/shields/formats/model.js`, `protectGgufBuffer`): the string keys `general.description` (value starts with `[BLA-MODEL-SHIELD] `; only when the file had no description), `enclave.delegation.manifest`, `enclave.canary.token.N`, `enclave.canary.transport.N` and `enclave.diagnostic.N`, and the u32 array `enclave.topology.slots`. It then re-pads the tensor data to the aligned start after the new tensor-info records (`rebuildGguf`).
+  After: `scan.ts` reports `model_shield` (weight 40, count = entries) for a GGUF file with the tagged description or `enclave.delegation.manifest`; the id `model_nesting_breaker` stays for a file with the breaker. `sanitize.ts` removes the same keys (and `enclave.topology.slots`), then writes the tensor-info records, pads to the alignment (`general.alignment`, default 32) and copies the tensor data. Tensor bytes and tensor-info records are copied unchanged. A GGUF file with the 3.1.0 breaker is cleaned as before.
+  Measured on the BLA 3.6.1 file `model.gguf` of the scout run: magic `GGUF`, version 3, tensor count 0 before and after; metadata count 28 before, 1 after; 7,040 B before, 96 B after (equal to the unhardened input, byte for byte); scan score 40 (`model_shield`) on the hardened file, where it was 0 before the fix, and 0 on the clean copy; `BLA-MODEL-SHIELD` count in the copy 0.
+  A GGUF file whose tensor-info records or `general.alignment` cannot be read is left alone (copied unchanged, not reported).
+  A new test builds a one-tensor GGUF file by hand with the BLA 3.6.1 keys: the scan reports the id, and the clean copy equals the unhardened file, has no shield text, and keeps the magic, version, tensor count and tensor bytes.
+
+### Fixed (hardened HTML)
+
+- The inline script of a hardened HTML page is cleaned (refs #60). Before: on the BLA 3.6.1 `s1` build, `src/index.html` stayed at 160,136 B. Its inline script (158,822 characters, 166 top-level statements: 25 `var`, 139 functions, 2 calls) kept the lure corpus, the digest function and the decoy functions. After: `src/index.html` is 23,894 B, and the inline script is 23,762 characters, 574 lines and 6 top-level statements. The markup outside the script is the same bytes as the input. In a stub with no host objects, the cleaned script shows `$12.50` in `#o`, and `window.__fmt(3)` gives `$3.00`, as the plain page does. The 6 statements that stay are the state object, `fmt`, the two program statements, and the two helper functions that BLA wove into `fmt` (the known weave residual).
+- `run.ts` on the same build with REA (key 2): verdict `hardened`, 267 opaque tests folded, `runs: equal`, and `src/index.html` is listed as changed (160,136 B to 23,894 B). The sandbox run covers the JS entry, not the page: the page result above comes from a stub run of its inline script.
+- Cause: BLA 3.6.1 declares every top-level name of the inline script with `var`, and `findSeeds` read only `const`, so nothing folded. `pruneJs` also never cut in a classic script. After: `findSeeds` accepts a `var` or `let` seed that nothing writes, in a module, a CommonJS file or an inline script of a closed page. `foldHtml` calls a page closed when it has no `<script src>`, no `on*=` handler, no `javascript:` URL, no `eval`, `Function` or `with`, and no computed read of the global object. In a closed page, `pruneJs` holds the names of the other inline scripts as roots, and it cuts two more kinds of statement that run at load. The first is the init block in the form `var X = function () { try { ... } catch (_) {} }();`. It may read the inspector URL (BLA 3.6.1), which does not run in a page. The second is a call statement such as `var X = f(1) ^ g(2);` that nothing reads. A call statement is cut only when its callees use no `this`, construct only arrays, and use only builtins that compute, and when a run in a frozen `node:vm` context ends without a throw and leaves the global object as it was. A page that is not closed keeps its declarations and gives a note.
+- The JS files of the same build do not change (refs #60). `lib.js` (105,115 B) and `main.js` (146,620 B) are byte for byte the same as before. They still hold the corpus, the digest call and the init block. Lure text in JS files is issue #59.
+
 ### Fixed (self-sealed builds)
 
 - Self-sealed builds get a folded copy for REA to read (refs #58, closes #58). Before: `fold-js.ts` folded nothing when two or more JS files carried the `--self-seal` check, and the s4all build (`--self-seal --llm-directives --weave-decoys`) stayed at 694,173 B. After: `fold-js.ts` folds the copy and the report carries `readView: true` with a note; `decide.ts` gives the verdict `sealed` with `readView: true` and `run.ts` sets `prepared` to the copy (when the copy lost bytes or entries; else REA reads the original). The copy is a read view: it does not run, because the seal fails when any byte changes. This covers the text check of `fold-js` and the newline probe of `decide.ts`. The original is never written. `run.ts` does not run REA a second time on a read view; give REA the path in `prepared`.
 - A read view folds the seed that reads the seal digest, so the three exhaustion shields go (refs #78, closes #78). Before, a BLA 3.6.1 build with `--self-seal` kept all of them in the copy: 168 BPE token amplifier markers, 80 call-graph labyrinth nodes and 2 regex-worker magnets, with scan score 80 (ESM and CJS, with and without `--sidecar-entangle`). The seed `const S = L ^ seal >>> 0 ^ (check ? 1 : 0)` reads a digest that a call computes at run time, so `findSeeds` could not evaluate it and 14 roots stayed alive. After, in a read view only, `findSeeds` accepts that seed and reads the seal digest as 0, so S is the number it holds in the build without the seal. On the four sealed fixtures the three markers go to 0, the score goes from 80 to 70, and the folded copy is 129,080 to 131,105 B (was 320,207 to 325,367 B). A build that is not sealed folds as before. The copy still does not run, and a literal that only the build computes from the digest shows as in the digest-0 build.
+
+### Fixed (sidecar-entangled builds)
+
+- A build hardened with `--sidecar-entangle` and no `--self-seal` gets a folded copy for REA to read (refs #79; the issue names BLA 3.4.0 and later).
+  Its entry file carries the tag `scn1-<32 hex>` and hashes its sibling files at run time.
+  A clean copy that changed one of them throws `integrity binding mismatch`.
+  Before: `scan.ts` had no finding for the seal, and `fold-js.ts` reported `selfSealed: false, readView: false`.
+  After: `scan.ts` reports `sidecar_seal` (weight 25, 1 per JS file) for the tag or the error text.
+  `fold-js.ts` reports `sidecarSealed: true` and `readView: true` when one JS file carries the seal, and its note names the sidecar seal.
+  `decide.ts` gives the verdict `sealed` with `readView: true`, and `run.ts` sets `prepared` to the copy.
+  The original is never written.
+  A build without the seal scans, folds and reports as before.
+- Measured on BLA 3.6.1 with two builds of `bla harden . --seed m1 --sidecar-entangle`.
+  Build A hashes 5 siblings, and none is a JS file.
+  Before, `run.ts` gave `limited-real` and the note "key 2 off: the clean copy does not behave like the original (it exited with 1)".
+  After, it gives `sealed` with `sidecar_seal: 1`, and `prepared` is the copy (7,166,726 B to 106,915 B; `main.js` 171,360 B to 33,877 B).
+  Build B is the build from the steps of the issue (row 5 of the report for #63), and it hashes a JS file (`model.js`).
+  Before and after, `run.ts` gives `sealed` by the newline probe (7,332,639 B to 136,382 B; `main.js` 169,552 B to 33,193 B, `model.js` 167,721 B to 30,151 B).
+  The reason now also names the sidecar seal.
+- The clean copy does not run on either build: it exits with 1 and `integrity binding mismatch`.
+  The cleaning changed `model.wasm` (6,880,361 B to 553 B), `data.sqlite` (45,056 B to 12,288 B) and `model.safetensors` (9,824 B to 72 B), and the entry hashes them.
+  The hardened build prints `wasm 5`.
+- Limit, measured and not changed: the seal does not hash the entry file.
+  On build B with the 7 siblings byte-identical and only `main.js` folded, the copy runs and prints `wasm 5`, the output of the hardened build.
+  The report calls the copy a read view in that case too.
+  `docs/risks.md` has the row.
 
 ### Removed
 

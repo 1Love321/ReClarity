@@ -5,6 +5,9 @@ import { parse, type AnyNode, type Comment, type Expression, type Node, type Pro
 
 export type { AnyNode, Expression, Program };
 
+/** BLA `--sidecar-entangle` (3.4.0 and later, issue #79): the entry file carries its public seed tag `scn1-<32 hex>` and the text of the error it throws when a hashed sibling changed (`shields/runtime/sidecar-entangle.js`, read in 3.6.1). No `g` flag, so `.test` keeps no state. */
+export const SIDECAR_SEAL = /\bscn1-[0-9a-f]{32}\b|integrity binding mismatch/;
+
 /** Parse as a script, else as a module. Pass `comments` to collect the comments. */
 export function parseJs(src: string, comments?: Comment[]): Program {
   const o = { ecmaVersion: "latest", allowHashBang: true, allowReturnOutsideFunction: true, onComment: comments } as const;
@@ -102,25 +105,42 @@ export function reboundNames(program: Program): Set<string> {
   return twice;
 }
 
+/** Names that an assignment, an update or a loop head writes anywhere in the code. A member write (`a.b = 1`) writes no name. */
+function writtenNames(program: Program): Set<string> {
+  const names: string[] = [];
+  walk(program, (n) => {
+    if (n.type === "AssignmentExpression" || n.type === "UpdateExpression") patternNames(n.type === "AssignmentExpression" ? n.left : n.argument, names);
+    else if (n.type === "ForInStatement" || n.type === "ForOfStatement") for (const d of n.left.type === "VariableDeclaration" ? n.left.declarations : [{ id: n.left }]) patternNames(d.id, names);
+  });
+  return new Set(names);
+}
+
+/** A seed keeps one value: a `const`, or a `var`/`let` that only this code can write (`written`) and that it never writes. */
+const keepsValue = (kind: string, name: string, written?: Set<string>): boolean => kind === "const" || (written !== undefined && !written.has(name));
+
 /**
- * Top-level `const` seed constants whose name is bound once in the file. Shapes seen in BLA 3.1.0, 3.2.2 and 3.6.1:
+ * Top-level seed constants whose name is bound once in the file. Shapes seen in BLA 3.1.0, 3.2.2 and 3.6.1:
  *   const S = 4098631152 | (digest(0) === K ? 1 : 0)                          integrity-entangled
  *   const S = 305027790 ^ seal >>> 0 & 0xfffffffe | (digest(0) === K ? 1 : 0)   same, with --self-seal: any value of that parity
  *   const S = (cond ? process.pid & 0xff : 42) | 1                            any odd value in 1..255
  *   const S = 0x4f | 1                                                        a fixed odd value BLA 3.6.1 writes
- * Unknown shapes, `let`/`var`, and names bound more than once return no seed, so nothing is folded for them.
+ * Unknown shapes and names bound more than once return no seed, so nothing is folded for them. A `var` or `let` is a
+ * seed only with `alone`, and when nothing writes it. `alone` says that only this code writes its top-level names: a
+ * module, or an inline script of a page whose other scripts `foldHtml` has read (BLA 3.6.1 declares the seed of an
+ * inline script with `var`).
  * `readView` is for the copy of a self-sealed build, which is folded to be read and never runs: there a 3.5.x digest
  * seed that reads the seal digest (BLA 3.6.1: `const S = L ^ seal >>> 0 ^ (check ? 1 : 0)`) is a seed too.
  */
-export function findSeeds(program: Program, flag: SeedFlag = 1, readView = false): Seed[] {
+export function findSeeds(program: Program, flag: SeedFlag = 1, readView = false, alone = false): Seed[] {
   const seeds: Seed[] = [];
   const rebound = reboundNames(program);
-  const digest = digestSeedValues(program, rebound, flag, readView);
+  const written = alone ? writtenNames(program) : undefined;
+  const digest = digestSeedValues(program, rebound, flag, readView, written);
   for (const st of program.body) {
-    if (st.type !== "VariableDeclaration" || st.kind !== "const") continue;
+    if (st.type !== "VariableDeclaration") continue;
     for (const d of st.declarations) {
       const init = d.init;
-      if (d.id.type !== "Identifier" || rebound.has(d.id.name) || !init || init.type !== "BinaryExpression" || (init.operator !== "|" && !digest.has(d))) continue;
+      if (d.id.type !== "Identifier" || !keepsValue(st.kind, d.id.name, written) || rebound.has(d.id.name) || !init || init.type !== "BinaryExpression" || (init.operator !== "|" && !digest.has(d))) continue;
       const { left, right } = init;
       if (digest.has(d)) seeds.push({ name: d.id.name, samples: [digest.get(d)!] });
       else if (left.type === "Literal" && typeof left.value === "number" && right.type === "ConditionalExpression" && isNum(right.consequent, 1) && isNum(right.alternate, 0)) {
@@ -142,20 +162,16 @@ export function findSeeds(program: Program, flag: SeedFlag = 1, readView = false
   return withAliases(program, seeds, rebound);
 }
 
-/** `var X = SEED;` where X is bound once and never assigned: X holds the seed value, so its reads fold too. */
+/** `var X = SEED;` where X is bound once and never written: X holds the seed value, so its reads fold too. */
 function withAliases(program: Program, seeds: Seed[], rebound: Set<string>): Seed[] {
   if (!seeds.length) return seeds;
-  const assigned = new Set<string>();
-  walk(program, (n) => {
-    if (n.type === "AssignmentExpression" && n.left.type === "Identifier") assigned.add(n.left.name);
-    else if (n.type === "UpdateExpression" && n.argument.type === "Identifier") assigned.add(n.argument.name);
-  });
+  const written = writtenNames(program);
   const out = [...seeds];
   for (const st of program.body) {
     if (st.type !== "VariableDeclaration") continue;
     for (const d of st.declarations) {
       const src = d.init?.type === "Identifier" ? seeds.find((s) => s.name === (d.init as AnyNode & { name: string }).name) : undefined;
-      if (src && d.id.type === "Identifier" && !rebound.has(d.id.name) && !assigned.has(d.id.name)) out.push({ name: d.id.name, samples: src.samples });
+      if (src && d.id.type === "Identifier" && !rebound.has(d.id.name) && !written.has(d.id.name)) out.push({ name: d.id.name, samples: src.samples });
     }
   }
   return out;
@@ -177,7 +193,7 @@ function withAliases(program: Program, seeds: Seed[], rebound: Set<string>): See
  * stats on the 3.6.1 samples, but a literal that only the build computes can differ. The copy does not run, so it is read.
  * shortcut: in a read view every call-computed top-level name of L reads as 0, not only the seal digest; tighten this when BLA puts another call-computed value into a seed.
  */
-function digestSeedValues(program: Program, rebound: Set<string>, flag: SeedFlag, readView: boolean): Map<AnyNode, number> {
+function digestSeedValues(program: Program, rebound: Set<string>, flag: SeedFlag, readView: boolean, written?: Set<string>): Map<AnyNode, number> {
   const out = new Map<AnyNode, number>();
   if (flag !== 1) return out;
   const cells = new Map<string, number[]>();
@@ -201,10 +217,10 @@ function digestSeedValues(program: Program, rebound: Set<string>, flag: SeedFlag
     }
   }
   for (const [at, st] of program.body.entries()) {
-    if (st.type !== "VariableDeclaration" || st.kind !== "const") continue;
+    if (st.type !== "VariableDeclaration") continue;
     for (const d of st.declarations) {
       const init = d.init;
-      if (d.id.type !== "Identifier" || rebound.has(d.id.name) || !init || init.type !== "BinaryExpression" || !(init.operator === "|" || (readView && init.operator === "^")) || init.left.type === "PrivateIdentifier") continue;
+      if (d.id.type !== "Identifier" || !keepsValue(st.kind, d.id.name, written) || rebound.has(d.id.name) || !init || init.type !== "BinaryExpression" || !(init.operator === "|" || (readView && init.operator === "^")) || init.left.type === "PrivateIdentifier") continue;
       const { left, right } = init;
       if (right.type !== "ConditionalExpression" || !isNum(right.consequent, 1) || !isNum(right.alternate, 0) || left.type === "Literal") continue;
       const env = new Map<string, number>();
