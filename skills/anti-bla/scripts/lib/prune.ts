@@ -1,8 +1,9 @@
-// Reachability pruning for top-level declarations of one JS file.
+// Reachability pruning for top-level declarations of one JS file, or of an inline classic script of a page (`PageScript`).
 // Roots are every statement that is not a plain declaration. A declaration is removed only when no
 // root reaches it. Sink calls (a call whose only effect is mutating private state nobody else reads)
-// and BLA's shadow runtime (decorative init blocks and shadow-heap churn calls, see `shadowCuts`)
-// are removed first, so the state and the functions become unreachable too.
+// and BLA's shadow runtime (decorative init blocks, shadow-heap churn calls and call statements whose
+// result nothing reads, see `shadowCuts` and `unusedCalls`) are removed first, so the state and the
+// functions become unreachable too.
 import { runInNewContext } from "node:vm";
 import { kids, parseJs, patternNames, reboundNames, walk, type AnyNode, type Program, type Seed } from "./js.ts";
 
@@ -10,6 +11,15 @@ export interface PruneStats {
   declarationsRemoved: number;
   sinkCallsRemoved: number;
   shadowRuntimeRemoved: number;
+}
+
+/**
+ * An inline classic script of an HTML page (`foldHtml` in `fold-js.ts`). Its top-level names are page globals:
+ * `outside` are the names that the other scripts of the page use, and `rest` is the page without this script.
+ */
+export interface PageScript {
+  outside: string[];
+  rest: string;
 }
 
 /** Identifier uses that read or write a binding; property names and labels are not uses. */
@@ -165,7 +175,7 @@ function sinkCall(st: AnyNode): string | undefined {
  * is used by sinks only; and every use of F outside the set is a droppable call statement (so
  * dropping all of them leaves F unreachable).
  */
-function findSinks(decls: Decl[], roots: AnyNode[], rebound: Set<string>): Set<string> {
+function findSinks(decls: Decl[], roots: AnyNode[], rebound: Set<string>, other: string[]): Set<string> {
   const fns = new Set(decls.filter((d) => d.isFn && !rebound.has(d.name)).map((d) => d.name));
   const states = new Set(decls.filter((d) => d.isState && !rebound.has(d.name)).map((d) => d.name));
   const declOf = new Map(decls.map((d) => [d.name, d]));
@@ -204,7 +214,7 @@ function findSinks(decls: Decl[], roots: AnyNode[], rebound: Set<string>): Set<s
         else if ((x.type === "CallExpression" || x.type === "NewExpression") && x.callee.type === "Identifier" && !fns.has(x.callee.name)) unsafe = true;
       });
       const escapes = unsafe || inCycle(d.name) || d.uses.some((u) => !local.has(u) && !fns.has(u) && !states.has(u) && u !== "Math" && u !== "undefined");
-      const used = outside.reduce((n, o) => n + o.u.filter((u) => u === d.name).length, 0);
+      const used = outside.reduce((n, o) => n + o.u.filter((u) => u === d.name).length, 0) + other.filter((u) => u === d.name).length;
       const dropped = outside.reduce((n, o) => n + callsTo(o.node, d.name), 0);
       if (escapes || used !== dropped) {
         fns.delete(d.name);
@@ -212,7 +222,7 @@ function findSinks(decls: Decl[], roots: AnyNode[], rebound: Set<string>): Set<s
       }
     }
     for (const s of [...states]) {
-      if (outside.some((o) => o.name !== s && o.u.includes(s))) {
+      if (other.includes(s) || outside.some((o) => o.name !== s && o.u.includes(s))) {
         states.delete(s);
         changed = true;
       }
@@ -226,15 +236,19 @@ const COMPUTE_ONLY = new Set(["isArray", "join", "includes", "createHash", "crea
 const PLATFORM = new Set(["globalThis", "window", "process", "Object", "Array", "Boolean", "undefined"]);
 
 /**
- * BLA's decorative init block: `(function () { try { ... } catch (e) {} })();`. No throw leaves the
- * empty catch-all. It writes only its own locals, calls only compute-only platform methods (method
- * names are taken to mean the platform method: the only outside names it reads are platform globals),
- * and its only outside effects are a global property and event listeners whose names appear nowhere
- * else in the file. Its loops count up to a literal or to the length of its own array literal.
+ * BLA's decorative init block: `(function () { try { ... } catch (e) {} })();`, or in an inline script
+ * `var X = function () { ... }();` where nothing reads X (`initCall`). No throw leaves the empty catch-all.
+ * It writes only its own locals, calls only compute-only platform methods (method names are taken to mean
+ * the platform method: the only outside names it reads are platform globals), and its only outside effects
+ * are a global property and event listeners whose names appear nowhere else outside the block (`rest`).
+ * Its loops count up to a literal or to the length of its own array literal.
+ * BLA 3.6.1 also reads the inspector URL in the block. `inline` accepts that read: in an inline script of
+ * a browser page `process` is not defined, so that part does not run there.
+ * shortcut: the copy of a JS file keeps the block of BLA 3.6.1; issue 59 (lure text in JS files) owns it.
  */
-function decorativeInit(st: AnyNode, code: string): boolean {
-  if (st.type !== "ExpressionStatement" || st.expression.type !== "CallExpression" || st.expression.arguments.length) return false;
-  const fn = st.expression.callee;
+function decorativeInit(call: AnyNode, rest: string, inline: boolean): boolean {
+  if (call.type !== "CallExpression" || call.arguments.length) return false;
+  const fn = call.callee;
   if (fn.type !== "FunctionExpression" || fn.params.length || fn.async || fn.generator) return false;
   const t = fn.body.body[0];
   if (fn.body.body.length !== 1 || t?.type !== "TryStatement" || t.finalizer || !t.handler || t.handler.body.body.length) return false;
@@ -293,7 +307,6 @@ function decorativeInit(st: AnyNode, code: string): boolean {
     }
   }
   const isGlobalRef = (n: AnyNode | undefined) => n?.type === "Identifier" && ((galias.has(n.name) && !tainted.has(n.name)) || (!local.has(n.name) && (n.name === "window" || n.name === "globalThis")));
-  const rest = code.slice(0, st.start) + code.slice(st.end);
   const privateName = (a?: AnyNode) => a?.type === "Literal" && typeof a.value === "string" && !rest.includes(a.value);
   const counted = (x: AnyNode): boolean => {
     if (x.type !== "ForStatement" || x.init?.type !== "VariableDeclaration" || x.init.declarations.length !== 1) return false;
@@ -317,7 +330,7 @@ function decorativeInit(st: AnyNode, code: string): boolean {
     if (m === "freeze") return onObject && (a?.type === "ObjectExpression" || a?.type === "ArrayExpression");
     const recv = c.object.type === "Identifier" ? c.object.name : "";
     if (m === "addEventListener") return isGlobalRef(c.object) && privateName(a);
-    if (m === "getBuiltinModule") return recv === "process" && !local.has(recv) && a?.type === "Literal" && (a.value === "node:crypto" || a.value === "crypto");
+    if (m === "getBuiltinModule") return recv === "process" && !local.has(recv) && a?.type === "Literal" && (a.value === "node:crypto" || a.value === "crypto" || (inline && a.value === "node:inspector"));
     const ea = c.object;
     if ((m === "join" || m === "includes") && ea.type === "MemberExpression" && !ea.computed && ea.property.type === "Identifier" && ea.property.name === "execArgv" && ea.object.type === "Identifier" && ea.object.name === "process" && !local.has("process")) return true;
     let n: AnyNode = c.object;
@@ -330,7 +343,7 @@ function decorativeInit(st: AnyNode, code: string): boolean {
       } else break;
     }
     const rooted = n.type === "CallExpression" || (n.type === "ArrayExpression" && clean(n)) || n.type === "Literal" || (n.type === "Identifier" && ((local.has(n.name) && !tainted.has(n.name) && !galias.has(n.name)) || (n.name === "Array" && m === "isArray")));
-    return rooted && COMPUTE_ONLY.has(m);
+    return rooted && (COMPUTE_ONLY.has(m) || (inline && m === "url"));
   };
   let ok = true;
   walk(fn, (x) => {
@@ -367,17 +380,21 @@ const CHURN_ROUNDS = 1000;
 
 /**
  * Statements of BLA's shadow runtime that ran but that no other code can observe:
- * - decorative init blocks (`decorativeInit`);
+ * - decorative init blocks (`decorativeInit`), in an inline script also in the form `var X = function () {...}()`;
  * - calls into a shadow-heap churn group: private state `var H` (self-contained initializer) and
  *   the functions that touch it, where nothing outside the group reads H and every outside use of
  *   a group function is a call statement with number arguments (so its result is unused). The calls
  *   are cut only if a sandbox run of the group (once before H is set, then CHURN_ROUNDS times) ends,
  *   never throws, keeps H's shape and leaves the builtins and globals alone.
+ * `other` are the names used by code outside this file (the other scripts of a page).
  */
-function shadowCuts(code: string, seedNames: string[]): AnyNode[] {
+function shadowCuts(code: string, seedNames: string[], other: string[], page?: PageScript): AnyNode[] {
   const ast = parseJs(code);
   const { decls, roots } = classify(ast, seedNames);
-  const out = roots.filter((st) => decorativeInit(st, code));
+  const out = roots.flatMap((st) => {
+    const call = initCall(st, ast, !!page, other);
+    return call && decorativeInit(call, (page?.rest ?? "") + code.slice(0, call.start) + code.slice(call.end), !!page) ? [st] : [];
+  });
   const rebound = reboundNames(ast);
   const declared = declaredIn(ast);
   if (declared.has("Math") || decls.some((d) => d.name === "Math")) return out;
@@ -393,7 +410,7 @@ function shadowCuts(code: string, seedNames: string[]): AnyNode[] {
       const { callee, arguments: args } = st.expression;
       return callee.type === "Identifier" && callee.name !== h.name && names.has(callee.name) && args.every((a) => a.type === "Literal" && typeof a.value === "number");
     });
-    const used = outside.flatMap((o) => uses(o)).filter((u) => names.has(u)).length;
+    const used = outside.flatMap((o) => uses(o)).filter((u) => names.has(u)).length + other.filter((u) => names.has(u)).length;
     if (!sites.length || used !== sites.length) continue;
     const init = (h.node as AnyNode & { type: "VariableDeclaration" }).declarations[0]!.init;
     const calls = sites.map(src).join("\n");
@@ -422,11 +439,23 @@ if (antiBlaP() !== antiBlaP0) throw 0;`;
   return out;
 }
 
-/** Declarations no root reaches, as source ranges. */
-function unreachedCuts(code: string, seedNames: string[]): [number, number][] {
-  const { decls, roots } = classify(parseJs(code), seedNames);
+/** The call of BLA's decorative init block in root `st`: `(function () {...})();`, or in an inline script `var X = function () {...}()` where nothing reads X. */
+function initCall(st: AnyNode, ast: Program, inline: boolean, other: string[]): AnyNode | undefined {
+  if (st.type === "ExpressionStatement") return st.expression;
+  const d = st.type === "VariableDeclaration" && st.declarations.length === 1 ? st.declarations[0]! : undefined;
+  return inline && d?.id.type === "Identifier" && d.init?.type === "CallExpression" && !other.includes(d.id.name) && neverRead(ast, d.id.name) ? d.init : undefined;
+}
+
+/** Nothing reads the top-level name `name`: every identifier of that name in the code declares it. */
+function neverRead(ast: Program, name: string): boolean {
+  const declared = ast.body.flatMap((st) => (st.type === "VariableDeclaration" ? st.declarations : [])).filter((d) => d.id.type === "Identifier" && d.id.name === name).length;
+  return declared > 0 && uses(ast).filter((u) => u === name).length === declared;
+}
+
+/** Names that the roots reach through the declarations they name. `other` holds the uses of code outside this file. */
+function reached(decls: Decl[], roots: AnyNode[], other: string[]): Set<string> {
   const live = new Set<string>();
-  const queue = roots.map((r) => uses(r));
+  const queue = [...roots.map((r) => uses(r)), other];
   const byName = new Map(decls.filter((d) => d.name).map((d) => [d.name, d]));
   for (let q = queue.pop(); q; q = queue.pop()) {
     for (const name of q) {
@@ -436,31 +465,146 @@ function unreachedCuts(code: string, seedNames: string[]): [number, number][] {
       if (d) queue.push(d.uses);
     }
   }
+  return live;
+}
+
+/** Declarations that no root and no outside use reaches, as source ranges. */
+function unreachedCuts(code: string, seedNames: string[], other: string[]): [number, number][] {
+  const { decls, roots } = classify(parseJs(code), seedNames);
+  const live = reached(decls, roots, other);
   return decls.filter((d) => !live.has(d.boundTo ?? d.name)).map((d) => [d.node.start, d.node.end]);
 }
 
-/** ESM, or CommonJS (uses require/module/exports). Top-level declarations of a classic script are globals other code may reach. */
-const isModule = (ast: Program): boolean =>
+/** ESM, or CommonJS (uses require/module/exports): its top-level names belong to this file alone. The top-level declarations of a classic script are globals that other code may reach. */
+export const isModule = (ast: Program): boolean =>
   ast.body.some((st) => st.type.startsWith("Import") || st.type.startsWith("Export")) || uses(ast).some((u) => u === "require" || u === "module" || u === "exports");
 
-export function pruneJs(src: string, seeds: Seed[]): { code: string; stats: PruneStats } {
-  if (!isModule(parseJs(src))) return { code: src, stats: { declarationsRemoved: 0, sinkCallsRemoved: 0, shadowRuntimeRemoved: 0 } };
+/** Constructors of arrays. A call statement of an inline script may construct only these. */
+const ARRAY_CONSTRUCTOR = new Set(["Array", "Uint8Array", "Int8Array", "Uint16Array", "Int16Array", "Uint32Array", "Int32Array", "Float32Array", "Float64Array"]);
+/** Builtins that only compute a value: they cannot reach a host object, another global or the clock. */
+const COMPUTE_BUILTINS = new Set(["Math", "Number", "String", "Boolean", "JSON", "parseInt", "parseFloat", "isNaN", "isFinite", "undefined", "NaN", "Infinity", ...ARRAY_CONSTRUCTOR]);
+
+/**
+ * Start of a probe: every builtin is frozen, so a write to one throws. The global object is not frozen, because
+ * Bun's vm then loses its globals. The probe saves its state after the declarations, `PROBE_CHECK` compares it.
+ */
+const PROBE_FREEZE = `const antiBlaFreeze = (o, seen = new Set()) => { if (!o || o === globalThis || seen.has(o)) return; seen.add(o); Object.freeze(o); for (const k of Object.getOwnPropertyNames(o)) antiBlaFreeze(Object.getOwnPropertyDescriptor(o, k).value, seen); };
+for (const k of Object.getOwnPropertyNames(globalThis)) antiBlaFreeze(globalThis[k]);
+const antiBlaSnap = () => { const names = Object.getOwnPropertyNames(globalThis); const d = Object.getOwnPropertyDescriptors(globalThis); return [names.join(), Object.getOwnPropertySymbols(globalThis).length, Object.getPrototypeOf(globalThis), ...names.flatMap((k) => { const x = d[k]; return [x.get ?? 0, x.set ?? 0, x.value ?? 0, x.writable, x.configurable, x.enumerable]; })]; };
+`;
+const PROBE_CHECK = `if (antiBlaSnap().some((v, i) => !Object.is(v, antiBlaS0[i]))) throw 0;`;
+
+/**
+ * Statements of an inline classic script that run a call whose result nothing reads: `var X = f(1) ^ g(2);`
+ * (BLA 3.6.1: the digest that the seed checks, and an exclusive or of two decoy calls). X is cut only when
+ * each proof holds:
+ * - nothing reads X, in this script or in another one;
+ * - every callee is a function of this script that is bound once. It has no `this`, and it constructs only an
+ *   array. Its free names are declarations of this script that stand before X, or builtins that only compute;
+ * - no kept statement and no other script of the page names a function or a value of that closure;
+ * - a run of the statements with those declarations ends without a throw: strict mode, every builtin frozen,
+ *   and the global object unchanged.
+ * Candidates that share a name form one group. A group is cut together or not at all.
+ * shortcut: the run is bounded in time, not in memory; upgrade to a shape analysis if a sample makes the probe grow.
+ */
+function unusedCalls(code: string, seedNames: string[], other: string[]): AnyNode[] {
+  const ast = parseJs(code);
+  const { decls, roots } = classify(ast, seedNames);
+  const rebound = reboundNames(ast);
+  const fnOf = new Map<string, AnyNode>(ast.body.flatMap((st) => (st.type === "FunctionDeclaration" && st.id ? [[st.id.name, st] as const] : [])));
+  const stateOf = new Map<string, AnyNode>(ast.body.flatMap((st) => (st.type === "VariableDeclaration" ? st.declarations.flatMap((d) => (d.id.type === "Identifier" ? [[d.id.name, st] as const] : [])) : [])));
+  const src = (n: AnyNode) => code.slice(n.start, n.end);
+  const cands: { st: AnyNode; names: Set<string>; fns: Set<string>; data: Set<AnyNode> }[] = [];
+  for (const st of roots) {
+    const d = st.type === "VariableDeclaration" && st.declarations.length === 1 ? st.declarations[0]! : undefined;
+    if (!d?.init || d.id.type !== "Identifier" || other.includes(d.id.name) || !neverRead(ast, d.id.name)) continue;
+    const c = { st, names: new Set<string>(), fns: new Set<string>(), data: new Set<AnyNode>() };
+    let ok = true;
+    // the initializer is calls of top-level functions with literal arguments, joined by arithmetic
+    const call = (e: AnyNode): void => {
+      if (e.type === "Literal") return;
+      const { callee, arguments: args } = e.type === "CallExpression" ? e : { callee: undefined, arguments: [] };
+      if (callee?.type === "Identifier" && fnOf.has(callee.name) && !rebound.has(callee.name) && args.every((a) => a.type === "Literal")) c.fns.add(callee.name), c.names.add(callee.name);
+      else ok = false;
+    };
+    const shape = (e: AnyNode): void => {
+      if (e.type === "UnaryExpression" && e.operator !== "delete") shape(e.argument);
+      else if (e.type === "BinaryExpression" && e.operator !== "in" && e.operator !== "instanceof") (shape(e.left), shape(e.right));
+      else call(e);
+    };
+    shape(d.init);
+    for (const name of c.fns) {
+      const fn = fnOf.get(name)!;
+      const local = declaredIn(fn);
+      walk(fn, (x) => {
+        if (["ThisExpression", "WithStatement", "ImportExpression", "TaggedTemplateExpression"].includes(x.type)) ok = false;
+        else if (x.type === "NewExpression") ok &&= x.callee.type === "Identifier" && !local.has(x.callee.name) && ARRAY_CONSTRUCTOR.has(x.callee.name) && x.arguments.every((a) => a.type === "Literal");
+      });
+      for (const u of new Set(uses(fn))) {
+        if (local.has(u) || u === name || c.fns.has(u)) continue;
+        if (rebound.has(u)) ok = false;
+        else if (fnOf.has(u)) (c.names.add(u), c.fns.add(u));
+        else if (stateOf.has(u)) (c.names.add(u), c.data.add(stateOf.get(u)!));
+        else if (!COMPUTE_BUILTINS.has(u)) ok = false;
+      }
+    }
+    if (ok && c.fns.size) cands.push(c);
+  }
+  const id = cands.map((_, i) => i);
+  const root = (i: number): number => (id[i] === i ? i : (id[i] = root(id[i]!)));
+  for (let a = 0; a < cands.length; a++) for (let b = a + 1; b < cands.length; b++) if ([...cands[a]!.names].some((n) => cands[b]!.names.has(n))) id[root(b)] = root(a);
+  const groups: (typeof cands)[] = [];
+  cands.forEach((c, i) => (groups[root(i)] ??= []).push(c));
+  const out: AnyNode[] = [];
+  for (const g of groups) {
+    if (!g) continue;
+    const names = new Set(g.flatMap((c) => [...c.names]));
+    const data = [...new Set(g.flatMap((c) => [...c.data]))].sort((a, b) => a.start - b.start);
+    const fns = [...new Set(g.flatMap((c) => [...c.fns]))];
+    const live = reached(decls, roots.filter((r) => !g.some((c) => c.st === r)), other);
+    // the callees see their values as the page holds them at the first statement: each declaration stands before it, and nothing kept touches a name of the group
+    if (data.some((s) => s.start > g[0]!.st.start) || [...names].some((n) => live.has(n) || other.includes(n))) continue;
+    const probe = `"use strict";\n${PROBE_FREEZE}\n${data.map(src).join("\n")}\n${fns.map((f) => src(fnOf.get(f)!)).join("\n")}\nconst antiBlaS0 = antiBlaSnap();\n(() => {\n${g.map((c) => src(c.st)).join("\n")}\n})();\n${PROBE_CHECK}`;
+    try {
+      runInNewContext(probe, {}, { timeout: 2000 });
+      out.push(...g.map((c) => c.st));
+    } catch {
+      // threw, ran too long or wrote a builtin: keep the statements
+    }
+  }
+  return out;
+}
+
+/**
+ * Cuts the declarations and statements of a module, or of an inline classic script of a page (`page`).
+ * A classic script on its own is returned unchanged: other code may reach its top-level names.
+ */
+export function pruneJs(src: string, seeds: Seed[], page?: PageScript): { code: string; stats: PruneStats } {
+  const other = page?.outside ?? [];
+  if (!page && !isModule(parseJs(src))) return { code: src, stats: { declarationsRemoved: 0, sinkCallsRemoved: 0, shadowRuntimeRemoved: 0 } };
   const seedNames = seeds.map((s) => s.name);
-  let cuts = unreachedCuts(src, seedNames);
+  let cuts = unreachedCuts(src, seedNames, other);
   let code = applyCuts(src, cuts);
   const stats: PruneStats = { declarationsRemoved: cuts.length, sinkCallsRemoved: 0, shadowRuntimeRemoved: 0 };
-  cuts = shadowCuts(code, seedNames).map((st) => [st.start, st.end]);
+  cuts = shadowCuts(code, seedNames, other, page).map((st) => [st.start, st.end]);
   stats.shadowRuntimeRemoved = cuts.length;
   code = applyCuts(code, cuts);
   const ast = parseJs(code);
   const { decls, roots } = classify(ast, seedNames);
-  const sinks = findSinks(decls, roots, reboundNames(ast));
+  const sinks = findSinks(decls, roots, reboundNames(ast), other);
   cuts = bodies(ast).flat().filter((st) => sinks.has(sinkCall(st) ?? "")).map((st) => [st.start, st.end]);
   stats.sinkCallsRemoved = cuts.length;
   code = applyCuts(code, cuts);
-  cuts = unreachedCuts(code, seedNames);
-  stats.declarationsRemoved += cuts.length;
-  return { code: applyCuts(code, cuts), stats };
+  // a cut call frees the declarations that only it read, and those free the next call (BLA chains them)
+  for (;;) {
+    cuts = page ? unusedCalls(code, seedNames, other).map((st) => [st.start, st.end]) : [];
+    stats.shadowRuntimeRemoved += cuts.length;
+    code = applyCuts(code, cuts);
+    const dead = unreachedCuts(code, seedNames, other);
+    stats.declarationsRemoved += dead.length;
+    code = applyCuts(code, dead);
+    if (!cuts.length || !dead.length) return { code, stats };
+  }
 }
 
 /** Remove ranges (and one trailing newline each) from the end so earlier offsets stay valid. */

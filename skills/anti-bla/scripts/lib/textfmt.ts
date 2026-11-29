@@ -34,10 +34,11 @@ const MAP_REF = /^\/\/[#@] sourceMappingURL=(\S+)[ \t]*(?:\r\n|\n|\r|$)/gm;
 /** The name a `//# sourceMappingURL=` line of a JS file gives, when it is a plain relative file name inside the same folder tree (no scheme, no `..`, not absolute). */
 export function mapRef(js: string): { name: string; start: number; end: number } | undefined {
   const last = [...js.matchAll(MAP_REF)].at(-1);
-  if (!last) return undefined;
+  const ref = last?.[1];
+  if (!last || ref === undefined) return undefined;
   let name: string;
   try {
-    name = decodeURIComponent(last[1]!);
+    name = decodeURIComponent(ref);
   } catch {
     return undefined;
   }

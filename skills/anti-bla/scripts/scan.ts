@@ -13,6 +13,7 @@ import { findModelDecoys } from "./lib/model.ts";
 import { countShieldRecords } from "./lib/pcap.ts";
 import { findHoney, isSqlite } from "./lib/sqlite.ts";
 import { SIDECAR_SEAL, findSeeds, opaqueValue, parseJs, walk, type AnyNode, type Program } from "./lib/js.ts";
+import { isModule } from "./lib/prune.ts";
 import { countBeamDecoys } from "./lib/beam.ts";
 import { REA_MAX_GO_BUILDINFO, REA_MAX_RUSTC_HASHES, enclaveSections, goBuildInfos, isGoFlood, rustcPaths, trailerStart } from "./lib/native.ts";
 import { findWasmDecoys, parseSections } from "./lib/wasm.ts";
@@ -259,7 +260,7 @@ function scanJs(src: string, label: string, acc: Acc): void {
     acc.notes.push(`${label}: not parseable as JS; only text signatures checked`);
     return;
   }
-  const seeds = findSeeds(ast, 1);
+  const seeds = findSeeds(ast, 1, false, isModule(ast));
   const inner = new Set<AnyNode>();
   walk(ast, (n) => {
     if (inner.has(n)) return;

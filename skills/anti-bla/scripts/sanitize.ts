@@ -214,7 +214,9 @@ function sanitizeText(ext: string, src: string, dst: string, r: SanitizeReport):
   if (st.size > MAX_TEXT) return copyFileSync(src, dst);
   const buf = readFileSync(src);
   const text = buf.toString("latin1");
-  const res = TEXT_CLEANERS[ext]!(buf, text);
+  const clean = TEXT_CLEANERS[ext];
+  if (!clean) return copyFileSync(src, dst);
+  const res = clean(buf, text);
   if (!("out" in res)) {
     copyFileSync(src, dst);
     if (text.match(SHIELD_OR_LURE)) reportKept(src, r, res.why);
@@ -369,9 +371,10 @@ function copyTree(src: string, dst: string, r: SanitizeReport, isNamedByGlue: (n
   }
   mkdirSync(dirname(dst), { recursive: true });
   const ext = extname(src);
+  const textHandler = TEXT_HANDLERS.get(ext);
   if (CONFIG_NAMES.includes(basename(src))) r.actions.push({ kind: "dropped-config", path: src });
   else if (ext === ".asar") sanitizeAsar(src, dst, r);
-  else if (TEXT_HANDLERS.has(ext)) TEXT_HANDLERS.get(ext)!(ext, src, dst, r);
+  else if (textHandler) textHandler(ext, src, dst, r);
   else if (st.size <= MAX_BIN && isNativeExecutable(src) && isPyInstaller(src)) sanitizeBundle(src, dst, r, isNamedByGlue);
   else if (ext === ".pyc" && st.size <= MAX_PYC) sanitizePyc(src, dst, r);
   else if (ext === ".wasm") sanitizeWasm(src, dst, r, isNamedByGlue);

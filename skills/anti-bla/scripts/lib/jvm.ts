@@ -42,7 +42,7 @@ class ClassReader {
     this.pool = new Array(count);
     let p = 10;
     for (let i = 1; i < count; i++) {
-      const tag = buf[this.need(p, 1)]!;
+      const tag = this.u1(p);
       const size = tag === 1 ? 3 + this.u2(p + 1) : POOL_SIZE[tag];
       if (!size) throw new Error(`pool tag ${tag}`);
       const end = this.need(p + size, 0);
@@ -58,6 +58,9 @@ class ClassReader {
     if (p + n > this.buf.length) throw new Error("class file cut short");
     return p;
   }
+  private u1(p: number): number {
+    return this.buf.readUInt8(this.need(p, 1));
+  }
   private u2(p: number): number {
     return this.buf.readUInt16BE(this.need(p, 2));
   }
@@ -70,7 +73,11 @@ class ClassReader {
 
   utf8(i: number): string {
     const e = this.pool[i];
-    return e?.tag === 1 ? this.buf.toString("latin1", e.at + 3, e.end) : "";
+    return e?.tag === 1 ? this.text(e) : "";
+  }
+
+  text(e: Entry): string {
+    return this.buf.toString("latin1", e.at + 3, e.end);
   }
 
   /** Class header, interfaces, fields, methods and class attributes. `poolEnd` is where the pool ends. */
@@ -101,7 +108,7 @@ class ClassReader {
 
   /** The offset after the instruction at `q`; a switch aligns its operands to the start of the code array at `from`. */
   private next(q: number, from: number, op: number): number {
-    if (op === 0xc4) return q + (this.buf[this.need(q + 1, 1)] === 0x84 ? 6 : 4);
+    if (op === 0xc4) return q + (this.u1(q + 1) === 0x84 ? 6 : 4);
     if (op !== 0xaa && op !== 0xab) return q + 1 + (OPERANDS.get(op) ?? 0);
     const base = from + ((q - from + 4) & ~3);
     return op === 0xaa ? base + 12 + 4 * (this.i4(base + 8) - this.i4(base + 4) + 1) : base + 8 + 8 * this.i4(base + 4);
@@ -109,8 +116,8 @@ class ClassReader {
 
   private code(from: number, to: number): void {
     for (let q = from; q < to; ) {
-      const op = this.buf[q]!;
-      if (op === POOL_U1) this.used.add(this.buf[this.need(q + 1, 1)]!);
+      const op = this.u1(q);
+      if (op === POOL_U1) this.used.add(this.u1(q + 1));
       else if (POOL_U2.has(op)) this.used.add(this.u2(q + 1));
       q = this.next(q, from, op);
       this.need(q, 0);
@@ -147,19 +154,18 @@ class ClassReader {
     return q;
   }
 
-  /** Indexes of Utf8 entries nothing uses. */
-  dead(): number[] {
-    return this.pool.map((e, i) => (e?.tag === 1 && !this.used.has(i) ? i : 0)).filter(Boolean);
+  /** Utf8 entries nothing uses. */
+  dead(): Entry[] {
+    return this.pool.flatMap((e, i) => (e.tag === 1 && !this.used.has(i) ? [e] : []));
   }
 }
 
 /** The class bytes with the dead Utf8 entries emptied (tag, length 0) and the dropped attributes cut out; the attribute count is set again. */
-function rebuild(r: ClassReader, dead: number[]): Buffer {
+function rebuild(r: ClassReader, dead: Entry[]): Buffer {
   const { buf } = r;
   const parts: Buffer[] = [buf.subarray(0, 10)];
   let from = 10;
-  for (const i of dead) {
-    const e = r.pool[i]!;
+  for (const e of dead) {
     parts.push(buf.subarray(from, e.at), Buffer.from([1, 0, 0]));
     from = e.end;
   }
@@ -180,7 +186,7 @@ export function cleanClass(buf: Buffer): { buffer: Buffer; blanked: number; attr
   if (buf.length < 10 || buf.readUInt32BE(0) !== 0xcafebabe) return undefined;
   const r = new ClassReader(buf);
   const dead = r.dead();
-  const hasShield = r.dropped.length > 0 || dead.some((i) => LURE.test(r.utf8(i)) || SHIELD_ONE.test(r.utf8(i)));
+  const hasShield = r.dropped.length > 0 || dead.some((e) => LURE.test(r.text(e)) || SHIELD_ONE.test(r.text(e)));
   if (!hasShield) return undefined;
   return { buffer: rebuild(r, dead), blanked: dead.length, attributes: r.dropped.length };
 }

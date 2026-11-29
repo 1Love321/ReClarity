@@ -80,7 +80,7 @@ describe("Apple plist", () => {
     const nested = plist.replace("<integer>16</integer>", "<dict><key>a</key><string>b</string></dict>");
     const { out, report } = cleaned({ "Info.plist": nested });
     expect(read(out, "Info.plist")).toContain("<key>BLAEnclaveVsockDelegationCID</key>");
-    expect(report.actions[0]!.detail).toContain("1 with a dict or array value kept");
+    expect(report.actions[0]?.detail).toContain("1 with a dict or array value kept");
   });
 });
 
@@ -99,7 +99,7 @@ describe("PTX", () => {
     const mixed = real + shield + ".visible .entry real_kernel(.param .u64 p)\n{\n\tret;\n}\n";
     const { out, report } = cleaned({ "k.ptx": mixed });
     expect(read(out, "k.ptx")).toBe(mixed);
-    expect(report.actions[0]!.detail).toContain("reported, not cleaned");
+    expect(report.actions[0]?.detail).toContain("reported, not cleaned");
   });
 });
 
@@ -157,7 +157,7 @@ describe("JVM class", () => {
   function strings(buf: Buffer): string[] {
     const out: string[] = [""];
     for (let i = 1, p = 10; i < buf.readUInt16BE(8); i++) {
-      const tag = buf[p]!;
+      const tag = buf.readUInt8(p);
       const len = tag === 1 ? buf.readUInt16BE(p + 1) : 0;
       out[i] = tag === 1 ? buf.toString("latin1", p + 3, p + 3 + len) : "";
       p += tag === 1 ? 3 + len : tag === 7 || tag === 8 ? 3 : 5;
