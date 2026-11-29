@@ -191,7 +191,8 @@ function sanitizeData(kind: NonNullable<ReturnType<typeof dataKind>>, src: strin
     case "model": {
       const d = cleanModel(src, dst);
       if (!d) return plain();
-      r.actions.push({ kind: "model-decoys-removed", path: src, detail: `${d.format}: nesting ${d.depth} removed with ${d.remove.length - 1} more BLA entries; tensor bytes copied unchanged` });
+      const nesting = d.depth ? `nesting ${d.depth} removed with ${d.remove.length - 1} more BLA entries` : `${d.remove.length} BLA entries removed`;
+      r.actions.push({ kind: "model-decoys-removed", path: src, detail: `${d.format}: ${nesting}; tensor bytes copied unchanged` });
       return;
     }
     case "pcap": {

@@ -13,6 +13,7 @@ import { findModelDecoys } from "./lib/model.ts";
 import { countShieldRecords } from "./lib/pcap.ts";
 import { findHoney, isSqlite } from "./lib/sqlite.ts";
 import { SIDECAR_SEAL, findSeeds, opaqueValue, parseJs, walk, type AnyNode, type Program } from "./lib/js.ts";
+import { isModule } from "./lib/prune.ts";
 import { countBeamDecoys } from "./lib/beam.ts";
 import { REA_MAX_GO_BUILDINFO, REA_MAX_RUSTC_HASHES, enclaveSections, goBuildInfos, isGoFlood, rustcPaths, trailerStart } from "./lib/native.ts";
 import { findWasmDecoys, parseSections } from "./lib/wasm.ts";
@@ -142,6 +143,7 @@ const RULES: Record<string, { weight: number; min: number }> = {
   enclave_words: { weight: 5, min: 10 },
   sqlite_honey: { weight: 40, min: 1 },
   model_nesting_breaker: { weight: 40, min: 1 },
+  model_shield: { weight: 40, min: 1 },
   pcap_flood: { weight: 40, min: 1 },
   evm_trailer: { weight: 40, min: 1 },
   dart_pool_decoy: { weight: 40, min: 1 },
@@ -258,7 +260,7 @@ function scanJs(src: string, label: string, acc: Acc): void {
     acc.notes.push(`${label}: not parseable as JS; only text signatures checked`);
     return;
   }
-  const seeds = findSeeds(ast, 1);
+  const seeds = findSeeds(ast, 1, false, isModule(ast));
   const inner = new Set<AnyNode>();
   walk(ast, (n) => {
     if (inner.has(n)) return;
@@ -375,7 +377,10 @@ function scanData(kind: NonNullable<ReturnType<typeof dataKind>>, path: string, 
     }
     case "model": {
       const d = findModelDecoys(path);
-      if (d?.remove.length) acc.add("model_nesting_breaker", `${path}: ${d.format}, nesting ${d.depth} (REA limit 32), ${d.remove.length} entries`, d.remove.length);
+      if (d?.remove.length) {
+        const nesting = d.depth ? `nesting ${d.depth} (REA limit 32), ` : "";
+        acc.add(d.depth ? "model_nesting_breaker" : "model_shield", `${path}: ${d.format}, ${nesting}${d.remove.length} entries`, d.remove.length);
+      }
       return;
     }
     case "pcap": {

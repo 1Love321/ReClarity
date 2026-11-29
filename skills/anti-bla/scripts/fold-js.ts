@@ -6,9 +6,9 @@
 import { copyFileSync, cpSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, extname, join } from "node:path";
 import { buildAsar, openAsar, type OpenAsar } from "./lib/asar.ts";
-import { findSeeds, kids, opaqueValue, parseJs, SIDECAR_SEAL, type AnyNode, type Seed, type SeedFlag } from "./lib/js.ts";
+import { findSeeds, kids, opaqueValue, parseJs, SIDECAR_SEAL, walk, type AnyNode, type Seed, type SeedFlag } from "./lib/js.ts";
 import { cutDeadText } from "./lib/dead-text.ts";
-import { pruneJs } from "./lib/prune.ts";
+import { isModule, pruneJs, uses, type PageScript } from "./lib/prune.ts";
 import { cutSealChecks } from "./lib/seal.ts";
 import { lureCounts } from "./lib/trap.ts";
 
@@ -17,7 +17,7 @@ export interface FoldStats {
   branchesDropped: number;
   declarationsRemoved: number;
   sinkCallsRemoved: number;
-  /** BLA shadow-runtime statements cut: decorative init blocks and shadow-heap churn calls. */
+  /** BLA shadow-runtime statements cut: decorative init blocks, shadow-heap churn calls, and (inline script) call statements whose result nothing reads. */
   shadowRuntimeRemoved: number;
   /** Cuts of bait text and forged agent turns in code that cannot run (see `lib/dead-text.ts`). */
   deadTextRemoved: number;
@@ -87,15 +87,21 @@ function foldPass(src: string, seeds: Seed[], stats: FoldStats): string {
   return src.slice(0, ast.start) + render(ast) + src.slice(ast.end);
 }
 
-/** `readView`: the file is in a sealed build, so a seed that reads the seal digest folds as in the build without the seal (see `FoldReport.readView`). `cutSeal`: also cut the seal checks, so the copy can run. */
-export function foldJs(src: string, seedFlag: SeedFlag = 1, readView = false, cutSeal = false): FoldResult {
+/**
+ * `readView`: fold the copy of a sealed build (self-seal or sidecar seal), where a seed that reads the seal digest folds as in the build without the seal (see `FoldReport.readView`).
+ * `page`: the code is an inline classic script of a closed page (`closedPage`), so its top-level names belong to the page.
+ * `cutSeal`: also cut the seal checks, so the copy can run.
+ */
+export function foldJs(src: string, seedFlag: SeedFlag = 1, readView = false, page?: PageScript, cutSeal = false): FoldResult {
   const stats: FoldStats = { predicatesFolded: 0, branchesDropped: 0, declarationsRemoved: 0, sinkCallsRemoved: 0, shadowRuntimeRemoved: 0, deadTextRemoved: 0, sealChecksCut: 0, sourceMapStripped: false };
-  const seeds = findSeeds(parseJs(src), seedFlag, readView);
+  const first = parseJs(src);
+  const seeds = findSeeds(first, seedFlag, readView, !!page || isModule(first));
   if (!seeds.length && !cutSeal) return { code: src, stats, liveText: [] };
   let code = seeds.length ? foldPass(src, seeds, stats) : src;
   // a dead-text or seal cut can leave a top-level declaration unreached, so prune again until none cuts
   for (let again = true; again; ) {
-    const pruned = pruneJs(code, findSeeds(parseJs(code), seedFlag, readView));
+    const ast = parseJs(code);
+    const pruned = pruneJs(code, findSeeds(ast, seedFlag, readView, !!page || isModule(ast)), page);
     code = pruned.code;
     stats.declarationsRemoved += pruned.stats.declarationsRemoved;
     stats.sinkCallsRemoved += pruned.stats.sinkCallsRemoved;
@@ -160,9 +166,9 @@ function sealedFiles(src: string, seal: RegExp): number {
   return isJs(src) && seal.test(readFileSync(src, "utf8")) ? 1 : 0;
 }
 
-function tryFold(label: string, code: string, flag: SeedFlag, rep: FoldReport): FoldResult | undefined {
+function tryFold(label: string, code: string, flag: SeedFlag, rep: FoldReport, page?: PageScript): FoldResult | undefined {
   try {
-    return foldJs(code, flag, rep.selfSealed || rep.sidecarSealed, rep.cutSeal);
+    return foldJs(code, flag, rep.selfSealed || rep.sidecarSealed, page, rep.cutSeal);
   } catch (e) {
     rep.notes.push(`${label}: not folded, ${e instanceof Error ? e.message : String(e)}`);
     return undefined;
@@ -171,16 +177,83 @@ function tryFold(label: string, code: string, flag: SeedFlag, rep: FoldReport): 
 
 const SCRIPT = /(<script\b[^>]*>)([\s\S]*?)(<\/script\s*>)/gi;
 const JS_TYPE = /^(|module|text\/javascript|application\/javascript|text\/ecmascript|application\/ecmascript)$/i;
+const GLOBAL_OBJECT = new Set(["window", "globalThis", "self", "top", "parent", "frames"]);
 
-/** Inline `<script>` bodies (no `src`, JS type) of an HTML page go through foldJs; every other byte stays. shortcut: a regex finds the tags, so `<script>` inside an HTML comment is read as a tag; use an HTML parser if that ever matters. */
+/** An inline `<script>` (no `src`) that holds JS. */
+const inlineJs = (open: string, body: string): boolean => {
+  const type = /\btype\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i.exec(open);
+  return !/\bsrc\s*=/i.test(open) && !(type && !JS_TYPE.test((type[1] ?? type[2] ?? type[3] ?? "").trim())) && !!body.trim();
+};
+
+/**
+ * The inline classic scripts of a page share their top-level names with all the other code of the page, so ReClarity
+ * cuts in them only when that code is known: it parses every other inline script and holds the names they use as roots,
+ * and the page has no code that reaches a name without spelling it: a `<script src>`, an `on*=` handler, a `javascript:`
+ * URL, `eval`, `Function`, `with`, or a computed member of the global object (`window[name]`).
+ * Returns the `PageScript` of an inline classic script (`undefined` for a module), or `undefined` for a page that is not closed.
+ * shortcut: tags, handlers and URLs are found by text, and an alias of the global object is not followed; use an HTML parser and a data flow when a page needs them.
+ */
+function closedPage(html: string, label: string, rep: FoldReport): ((i: number) => PageScript | undefined) | undefined {
+  const scripts: { body: string; module: boolean; names: string[] }[] = [];
+  const open: string[] = [];
+  let rest = "";
+  let last = 0;
+  for (const m of html.matchAll(SCRIPT)) {
+    const [tag, at, body] = m as unknown as [string, string, string];
+    const from = m.index ?? 0;
+    rest += html.slice(last, from) + (inlineJs(at, body) ? "" : tag);
+    last = from + tag.length;
+    if (!inlineJs(at, body)) continue;
+    try {
+      const ast = parseJs(body);
+      const names = uses(ast);
+      let dynamic = names.includes("eval") || names.includes("Function");
+      let computed = false;
+      // `window.f` reaches a top-level `f`: it is a use of the name
+      walk(ast, (n) => {
+        if (n.type === "WithStatement") dynamic = true;
+        else if (n.type === "MemberExpression" && n.object.type === "Identifier" && GLOBAL_OBJECT.has(n.object.name)) {
+          if (n.computed) computed = true;
+          else if (n.property.type === "Identifier") {
+            names.push(n.property.name);
+            dynamic ||= ["eval", "Function"].includes(n.property.name);
+          }
+        }
+      });
+      open.push(...(computed ? ["a script that reads the global object by a computed name"] : []), ...(dynamic ? ["a script that uses eval, Function or with"] : []));
+      scripts.push({ body, module: isModule(ast), names });
+    } catch {
+      open.push("a script that is not parseable as JS");
+      scripts.push({ body, module: true, names: [] });
+    }
+  }
+  rest += html.slice(last);
+  if (/<script\b[^>]*\bsrc\s*=/i.test(html)) open.push("a script with src");
+  if (/\son[a-z]+\s*=/i.test(rest)) open.push("an inline event handler");
+  if (/javascript:/i.test(html)) open.push("a javascript: URL");
+  if (open.length) {
+    if (scripts.some((s) => !s.module)) rep.notes.push(`${label}: its inline scripts are folded only, their top-level declarations stay: the page has ${open.join(", ")}`);
+    return undefined;
+  }
+  return (i) => {
+    if (scripts[i]!.module) return undefined;
+    const others = scripts.filter((_, j) => j !== i);
+    return { outside: others.flatMap((s) => s.names), rest: rest + others.map((s) => s.body).join("\n") };
+  };
+}
+
+/**
+ * Inline `<script>` bodies (no `src`, JS type) of an HTML page go through foldJs; every other byte stays.
+ * A classic inline script is cut only in a closed page (`closedPage`). shortcut: a regex finds the tags, so `<script>` inside an HTML comment is read as a tag; use an HTML parser if that ever matters.
+ */
 function foldHtml(label: string, html: string, flag: SeedFlag, rep: FoldReport): FoldResult | undefined {
+  const page = closedPage(html, label, rep);
   const total: FoldStats = { predicatesFolded: 0, branchesDropped: 0, declarationsRemoved: 0, sinkCallsRemoved: 0, shadowRuntimeRemoved: 0, deadTextRemoved: 0, sealChecksCut: 0, sourceMapStripped: false };
   const live: LiveText[] = [];
   let n = 0;
   const code = html.replace(SCRIPT, (tag, open: string, body: string, close: string) => {
-    const type = /\btype\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i.exec(open);
-    if (/\bsrc\s*=/i.test(open) || (type && !JS_TYPE.test((type[1] ?? type[2] ?? type[3] ?? "").trim())) || !body.trim()) return tag;
-    const r = tryFold(`${label}#script${++n}`, body, flag, rep);
+    if (!inlineJs(open, body)) return tag;
+    const r = tryFold(`${label}#script${++n}`, body, flag, rep, page?.(n - 1));
     if (!r || !changed(r.stats)) return tag;
     total.predicatesFolded += r.stats.predicatesFolded;
     total.branchesDropped += r.stats.branchesDropped;

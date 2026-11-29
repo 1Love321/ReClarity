@@ -132,11 +132,18 @@ describe("fold-js keeps behavior it cannot prove unchanged", () => {
     expect(foldJs(code).stats.sinkCallsRemoved).toBe(2);
   });
 
-  test("a name that is rebound or not const is never treated as a seed", () => {
+  test("a name that is rebound or written again is never treated as a seed", () => {
     const shadowed = "const flags = Number(process.argv[2]) | 1;\nfunction check(flags) { if ((flags & 1) === 1) return 'odd'; return 'even'; }\nmodule.exports = { check };\n";
     expect(load(foldJs(shadowed).code).check!(2)).toBe("even");
     const reassigned = "let h = 7 | 1;\nh = h + 1;\nfunction f() { if ((h & 1) === 0) return 'even'; return 'odd'; }\nmodule.exports = { f };\n";
     expect(load(foldJs(reassigned).code).f!()).toBe("even");
+  });
+
+  test("a var seed folds only in a module or CommonJS file, and only when nothing writes it", () => {
+    const f = "function f() { if ((S & 1) === 0) return 'even'; return 'odd'; }\n";
+    expect(foldJs(`var S = 0x4e | 1;\n${f}module.exports = { f };\n`).stats.branchesDropped).toBe(1);
+    expect(foldJs(`var S = 0x4e | 1;\nS = 2;\n${f}module.exports = { f };\n`).stats.branchesDropped).toBe(0);
+    expect(foldJs(`var S = 0x4e | 1;\n${f}f();\n`).stats.branchesDropped).toBe(0);
   });
 
   test("a literal `| 1` seed folds exactly (BLA 3.6.1), an unmasked left side does not", () => {
