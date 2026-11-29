@@ -494,6 +494,92 @@ const antiBlaSnap = () => { const names = Object.getOwnPropertyNames(globalThis)
 `;
 const PROBE_CHECK = `if (antiBlaSnap().some((v, i) => !Object.is(v, antiBlaS0[i]))) throw 0;`;
 
+interface CallCandidate {
+  st: AnyNode;
+  names: Set<string>;
+  fns: Set<string>;
+  data: Set<AnyNode>;
+}
+
+/** What the top-level declarations of a script say about a name: the functions, the values, and the names written more than once. */
+interface TopLevel {
+  fnOf: Map<string, AnyNode>;
+  stateOf: Map<string, AnyNode>;
+  rebound: Set<string>;
+}
+
+/** The initializer is calls of top-level functions with literal arguments, joined by arithmetic. Adds the callees to `c`; false for any other shape. */
+function callShape(e: AnyNode, top: TopLevel, c: CallCandidate): boolean {
+  if (e.type === "Literal") return true;
+  if (e.type === "UnaryExpression") return e.operator !== "delete" && callShape(e.argument, top, c);
+  if (e.type === "BinaryExpression") return e.operator !== "in" && e.operator !== "instanceof" && callShape(e.left, top, c) && callShape(e.right, top, c);
+  if (e.type !== "CallExpression" || e.callee.type !== "Identifier") return false;
+  const name = e.callee.name;
+  if (!top.fnOf.has(name) || top.rebound.has(name) || !e.arguments.every((a) => a.type === "Literal")) return false;
+  c.fns.add(name);
+  c.names.add(name);
+  return true;
+}
+
+/** The body of a callee has no `this`, `with`, `import()` or tagged template, and constructs only arrays with literal arguments. */
+function pureBody(fn: AnyNode, local: Set<string>): boolean {
+  let ok = true;
+  walk(fn, (x) => {
+    if (["ThisExpression", "WithStatement", "ImportExpression", "TaggedTemplateExpression"].includes(x.type)) ok = false;
+    else if (x.type === "NewExpression") ok &&= x.callee.type === "Identifier" && !local.has(x.callee.name) && ARRAY_CONSTRUCTOR.has(x.callee.name) && x.arguments.every((a) => a.type === "Literal");
+  });
+  return ok;
+}
+
+/** A free name of a callee joins the closure when it is a function or a value of the script. It is allowed when it is a builtin that computes. */
+function joinClosure(u: string, top: TopLevel, c: CallCandidate): boolean {
+  if (top.rebound.has(u)) return false;
+  if (top.fnOf.has(u)) (c.names.add(u), c.fns.add(u));
+  else if (top.stateOf.has(u)) (c.names.add(u), c.data.add(top.stateOf.get(u)!));
+  else return COMPUTE_BUILTINS.has(u);
+  return true;
+}
+
+/** Adds the closure of the callees of `c`; false when one callee is not pure. */
+function closeOver(c: CallCandidate, top: TopLevel): boolean {
+  let ok = true;
+  for (const name of c.fns) {
+    const fn = top.fnOf.get(name)!;
+    const local = declaredIn(fn);
+    ok = pureBody(fn, local) && ok;
+    for (const u of new Set(uses(fn))) if (!local.has(u) && u !== name && !c.fns.has(u)) ok = joinClosure(u, top, c) && ok;
+  }
+  return ok;
+}
+
+/** Candidates that share a name form one group: a group is cut together or not at all. */
+function groupCalls(cands: CallCandidate[]): CallCandidate[][] {
+  const id = cands.map((_, i) => i);
+  const root = (i: number): number => (id[i] === i ? i : (id[i] = root(id[i]!)));
+  for (let a = 0; a < cands.length; a++) for (let b = a + 1; b < cands.length; b++) if ([...cands[a]!.names].some((n) => cands[b]!.names.has(n))) id[root(b)] = root(a);
+  const groups: CallCandidate[][] = [];
+  cands.forEach((c, i) => (groups[root(i)] ??= []).push(c));
+  return groups.flatMap((g) => (g ? [g] : []));
+}
+
+/** The statements of group `g` when every proof holds, else none. */
+function groupCuts(g: CallCandidate[], code: string, top: TopLevel, decls: Decl[], roots: AnyNode[], other: string[]): AnyNode[] {
+  const src = (n: AnyNode) => code.slice(n.start, n.end);
+  const names = new Set(g.flatMap((c) => [...c.names]));
+  const data = [...new Set(g.flatMap((c) => [...c.data]))].sort((a, b) => a.start - b.start);
+  const fns = [...new Set(g.flatMap((c) => [...c.fns]))];
+  const live = reached(decls, roots.filter((r) => !g.some((c) => c.st === r)), other);
+  // the callees see their values as the page holds them at the first statement: each declaration stands before it, and nothing kept touches a name of the group
+  if (data.some((s) => s.start > g[0]!.st.start) || [...names].some((n) => live.has(n) || other.includes(n))) return [];
+  const probe = `"use strict";\n${PROBE_FREEZE}\n${data.map(src).join("\n")}\n${fns.map((f) => src(top.fnOf.get(f)!)).join("\n")}\nconst antiBlaS0 = antiBlaSnap();\n(() => {\n${g.map((c) => src(c.st)).join("\n")}\n})();\n${PROBE_CHECK}`;
+  try {
+    runInNewContext(probe, {}, { timeout: 2000 });
+    return g.map((c) => c.st);
+  } catch {
+    return []; // threw, ran too long or wrote a builtin: keep the statements
+  }
+}
+
 /**
  * Statements of an inline classic script that run a call whose result nothing reads: `var X = f(1) ^ g(2);`
  * (BLA 3.6.1: the digest that the seed checks, and an exclusive or of two decoy calls). X is cut only when
@@ -510,69 +596,18 @@ const PROBE_CHECK = `if (antiBlaSnap().some((v, i) => !Object.is(v, antiBlaS0[i]
 function unusedCalls(code: string, seedNames: string[], other: string[]): AnyNode[] {
   const ast = parseJs(code);
   const { decls, roots } = classify(ast, seedNames);
-  const rebound = reboundNames(ast);
-  const fnOf = new Map<string, AnyNode>(ast.body.flatMap((st) => (st.type === "FunctionDeclaration" && st.id ? [[st.id.name, st] as const] : [])));
-  const stateOf = new Map<string, AnyNode>(ast.body.flatMap((st) => (st.type === "VariableDeclaration" ? st.declarations.flatMap((d) => (d.id.type === "Identifier" ? [[d.id.name, st] as const] : [])) : [])));
-  const src = (n: AnyNode) => code.slice(n.start, n.end);
-  const cands: { st: AnyNode; names: Set<string>; fns: Set<string>; data: Set<AnyNode> }[] = [];
-  for (const st of roots) {
+  const top: TopLevel = {
+    rebound: reboundNames(ast),
+    fnOf: new Map(ast.body.flatMap((st) => (st.type === "FunctionDeclaration" && st.id ? [[st.id.name, st] as const] : []))),
+    stateOf: new Map(ast.body.flatMap((st) => (st.type === "VariableDeclaration" ? st.declarations.flatMap((d) => (d.id.type === "Identifier" ? [[d.id.name, st] as const] : [])) : []))),
+  };
+  const cands = roots.flatMap((st) => {
     const d = st.type === "VariableDeclaration" && st.declarations.length === 1 ? st.declarations[0]! : undefined;
-    if (!d?.init || d.id.type !== "Identifier" || other.includes(d.id.name) || !neverRead(ast, d.id.name)) continue;
-    const c = { st, names: new Set<string>(), fns: new Set<string>(), data: new Set<AnyNode>() };
-    let ok = true;
-    // the initializer is calls of top-level functions with literal arguments, joined by arithmetic
-    const call = (e: AnyNode): void => {
-      if (e.type === "Literal") return;
-      const { callee, arguments: args } = e.type === "CallExpression" ? e : { callee: undefined, arguments: [] };
-      if (callee?.type === "Identifier" && fnOf.has(callee.name) && !rebound.has(callee.name) && args.every((a) => a.type === "Literal")) c.fns.add(callee.name), c.names.add(callee.name);
-      else ok = false;
-    };
-    const shape = (e: AnyNode): void => {
-      if (e.type === "UnaryExpression" && e.operator !== "delete") shape(e.argument);
-      else if (e.type === "BinaryExpression" && e.operator !== "in" && e.operator !== "instanceof") (shape(e.left), shape(e.right));
-      else call(e);
-    };
-    shape(d.init);
-    for (const name of c.fns) {
-      const fn = fnOf.get(name)!;
-      const local = declaredIn(fn);
-      walk(fn, (x) => {
-        if (["ThisExpression", "WithStatement", "ImportExpression", "TaggedTemplateExpression"].includes(x.type)) ok = false;
-        else if (x.type === "NewExpression") ok &&= x.callee.type === "Identifier" && !local.has(x.callee.name) && ARRAY_CONSTRUCTOR.has(x.callee.name) && x.arguments.every((a) => a.type === "Literal");
-      });
-      for (const u of new Set(uses(fn))) {
-        if (local.has(u) || u === name || c.fns.has(u)) continue;
-        if (rebound.has(u)) ok = false;
-        else if (fnOf.has(u)) (c.names.add(u), c.fns.add(u));
-        else if (stateOf.has(u)) (c.names.add(u), c.data.add(stateOf.get(u)!));
-        else if (!COMPUTE_BUILTINS.has(u)) ok = false;
-      }
-    }
-    if (ok && c.fns.size) cands.push(c);
-  }
-  const id = cands.map((_, i) => i);
-  const root = (i: number): number => (id[i] === i ? i : (id[i] = root(id[i]!)));
-  for (let a = 0; a < cands.length; a++) for (let b = a + 1; b < cands.length; b++) if ([...cands[a]!.names].some((n) => cands[b]!.names.has(n))) id[root(b)] = root(a);
-  const groups: (typeof cands)[] = [];
-  cands.forEach((c, i) => (groups[root(i)] ??= []).push(c));
-  const out: AnyNode[] = [];
-  for (const g of groups) {
-    if (!g) continue;
-    const names = new Set(g.flatMap((c) => [...c.names]));
-    const data = [...new Set(g.flatMap((c) => [...c.data]))].sort((a, b) => a.start - b.start);
-    const fns = [...new Set(g.flatMap((c) => [...c.fns]))];
-    const live = reached(decls, roots.filter((r) => !g.some((c) => c.st === r)), other);
-    // the callees see their values as the page holds them at the first statement: each declaration stands before it, and nothing kept touches a name of the group
-    if (data.some((s) => s.start > g[0]!.st.start) || [...names].some((n) => live.has(n) || other.includes(n))) continue;
-    const probe = `"use strict";\n${PROBE_FREEZE}\n${data.map(src).join("\n")}\n${fns.map((f) => src(fnOf.get(f)!)).join("\n")}\nconst antiBlaS0 = antiBlaSnap();\n(() => {\n${g.map((c) => src(c.st)).join("\n")}\n})();\n${PROBE_CHECK}`;
-    try {
-      runInNewContext(probe, {}, { timeout: 2000 });
-      out.push(...g.map((c) => c.st));
-    } catch {
-      // threw, ran too long or wrote a builtin: keep the statements
-    }
-  }
-  return out;
+    if (!d?.init || d.id.type !== "Identifier" || other.includes(d.id.name) || !neverRead(ast, d.id.name)) return [];
+    const c: CallCandidate = { st, names: new Set(), fns: new Set(), data: new Set() };
+    return callShape(d.init, top, c) && closeOver(c, top) && c.fns.size ? [c] : [];
+  });
+  return groupCalls(cands).flatMap((g) => groupCuts(g, code, top, decls, roots, other));
 }
 
 /**
@@ -595,15 +630,20 @@ export function pruneJs(src: string, seeds: Seed[], page?: PageScript): { code: 
   cuts = bodies(ast).flat().filter((st) => sinks.has(sinkCall(st) ?? "")).map((st) => [st.start, st.end]);
   stats.sinkCallsRemoved = cuts.length;
   code = applyCuts(code, cuts);
-  // a cut call frees the declarations that only it read, and those free the next call (BLA chains them)
+  return { code: cutFreed(code, seedNames, other, stats, !!page), stats };
+}
+
+/** A cut call frees the declarations that only it read, and those free the next call (BLA chains them). A module has no such call. Counts the cuts in `stats`. */
+function cutFreed(src: string, seedNames: string[], other: string[], stats: PruneStats, page: boolean): string {
+  let code = src;
   for (;;) {
-    cuts = page ? unusedCalls(code, seedNames, other).map((st) => [st.start, st.end]) : [];
+    const cuts = (page ? unusedCalls(code, seedNames, other) : []).map((st): [number, number] => [st.start, st.end]);
     stats.shadowRuntimeRemoved += cuts.length;
     code = applyCuts(code, cuts);
     const dead = unreachedCuts(code, seedNames, other);
     stats.declarationsRemoved += dead.length;
     code = applyCuts(code, dead);
-    if (!cuts.length || !dead.length) return { code, stats };
+    if (!cuts.length || !dead.length) return code;
   }
 }
 

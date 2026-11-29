@@ -175,6 +175,39 @@ const inlineJs = (open: string, body: string): boolean => {
   return !/\bsrc\s*=/i.test(open) && !(type && !JS_TYPE.test((type[1] ?? type[2] ?? type[3] ?? "").trim())) && !!body.trim();
 };
 
+interface PageScriptInfo {
+  body: string;
+  module: boolean;
+  names: string[];
+}
+
+/** What a node does to the page. `with` and `window.eval` make a script dynamic, `window[x]` reads by a computed name, and `window.f` is a use of `f` (pushed to `names`). */
+function globalUse(n: AnyNode, names: string[]): "dynamic" | "computed" | undefined {
+  if (n.type === "WithStatement") return "dynamic";
+  if (n.type !== "MemberExpression" || n.object.type !== "Identifier" || !GLOBAL_OBJECT.has(n.object.name)) return undefined;
+  if (n.computed) return "computed";
+  if (n.property.type !== "Identifier") return undefined;
+  names.push(n.property.name);
+  return n.property.name === "eval" || n.property.name === "Function" ? "dynamic" : undefined;
+}
+
+/** The names one inline script uses, and why it keeps the page from being closed. */
+function readScript(body: string): { script: PageScriptInfo; open: string[] } {
+  try {
+    const ast = parseJs(body);
+    const names = uses(ast);
+    const found = new Set<string | undefined>();
+    walk(ast, (n) => found.add(globalUse(n, names)));
+    const open = [
+      ...(found.has("computed") ? ["a script that reads the global object by a computed name"] : []),
+      ...(found.has("dynamic") || names.includes("eval") || names.includes("Function") ? ["a script that uses eval, Function or with"] : []),
+    ];
+    return { script: { body, module: isModule(ast), names }, open };
+  } catch {
+    return { script: { body, module: true, names: [] }, open: ["a script that is not parseable as JS"] };
+  }
+}
+
 /**
  * The inline classic scripts of a page share their top-level names with all the other code of the page, so ReClarity
  * cuts in them only when that code is known: it parses every other inline script and holds the names they use as roots,
@@ -184,38 +217,20 @@ const inlineJs = (open: string, body: string): boolean => {
  * shortcut: tags, handlers and URLs are found by text, and an alias of the global object is not followed; use an HTML parser and a data flow when a page needs them.
  */
 function closedPage(html: string, label: string, rep: FoldReport): ((i: number) => PageScript | undefined) | undefined {
-  const scripts: { body: string; module: boolean; names: string[] }[] = [];
+  const scripts: PageScriptInfo[] = [];
   const open: string[] = [];
   let rest = "";
   let last = 0;
   for (const m of html.matchAll(SCRIPT)) {
     const [tag, at, body] = m as unknown as [string, string, string];
     const from = m.index ?? 0;
-    rest += html.slice(last, from) + (inlineJs(at, body) ? "" : tag);
+    const inline = inlineJs(at, body);
+    rest += html.slice(last, from) + (inline ? "" : tag);
     last = from + tag.length;
-    if (!inlineJs(at, body)) continue;
-    try {
-      const ast = parseJs(body);
-      const names = uses(ast);
-      let dynamic = names.includes("eval") || names.includes("Function");
-      let computed = false;
-      // `window.f` reaches a top-level `f`: it is a use of the name
-      walk(ast, (n) => {
-        if (n.type === "WithStatement") dynamic = true;
-        else if (n.type === "MemberExpression" && n.object.type === "Identifier" && GLOBAL_OBJECT.has(n.object.name)) {
-          if (n.computed) computed = true;
-          else if (n.property.type === "Identifier") {
-            names.push(n.property.name);
-            dynamic ||= ["eval", "Function"].includes(n.property.name);
-          }
-        }
-      });
-      open.push(...(computed ? ["a script that reads the global object by a computed name"] : []), ...(dynamic ? ["a script that uses eval, Function or with"] : []));
-      scripts.push({ body, module: isModule(ast), names });
-    } catch {
-      open.push("a script that is not parseable as JS");
-      scripts.push({ body, module: true, names: [] });
-    }
+    if (!inline) continue;
+    const r = readScript(body);
+    scripts.push(r.script);
+    open.push(...r.open);
   }
   rest += html.slice(last);
   if (/<script\b[^>]*\bsrc\s*=/i.test(html)) open.push("a script with src");

@@ -105,18 +105,24 @@ export function reboundNames(program: Program): Set<string> {
   return twice;
 }
 
-/** Names that an assignment, an update or a loop head writes anywhere in the code. A member write (`a.b = 1`) writes no name. */
+/** The nodes that a node writes: an assignment, an update or a loop head. A member write (`a.b = 1`) writes no name. */
+const writeTargets = (n: AnyNode): AnyNode[] => {
+  if (n.type === "AssignmentExpression") return [n.left];
+  if (n.type === "UpdateExpression") return [n.argument];
+  if (n.type === "ForInStatement" || n.type === "ForOfStatement") return n.left.type === "VariableDeclaration" ? n.left.declarations.map((d) => d.id) : [n.left];
+  return [];
+};
+
+/** Names that an assignment, an update or a loop head writes anywhere in the code. */
 function writtenNames(program: Program): Set<string> {
   const names: string[] = [];
-  walk(program, (n) => {
-    if (n.type === "AssignmentExpression" || n.type === "UpdateExpression") patternNames(n.type === "AssignmentExpression" ? n.left : n.argument, names);
-    else if (n.type === "ForInStatement" || n.type === "ForOfStatement") for (const d of n.left.type === "VariableDeclaration" ? n.left.declarations : [{ id: n.left }]) patternNames(d.id, names);
-  });
+  walk(program, (n) => writeTargets(n).forEach((t) => patternNames(t, names)));
   return new Set(names);
 }
 
-/** A seed keeps one value: a `const`, or a `var`/`let` that only this code can write (`written`) and that it never writes. */
-const keepsValue = (kind: string, name: string, written?: Set<string>): boolean => kind === "const" || (written !== undefined && !written.has(name));
+/** A seed keeps one value: its name is bound once, and it is a `const`, or a `var`/`let` that only this code can write (`written`) and that it never writes. */
+const keepsValue = (kind: string, name: string, rebound: Set<string>, written?: Set<string>): boolean =>
+  !rebound.has(name) && (kind === "const" || (written !== undefined && !written.has(name)));
 
 /**
  * Top-level seed constants whose name is bound once in the file. Shapes seen in BLA 3.1.0, 3.2.2 and 3.6.1:
@@ -140,7 +146,7 @@ export function findSeeds(program: Program, flag: SeedFlag = 1, readView = false
     if (st.type !== "VariableDeclaration") continue;
     for (const d of st.declarations) {
       const init = d.init;
-      if (d.id.type !== "Identifier" || !keepsValue(st.kind, d.id.name, written) || rebound.has(d.id.name) || !init || init.type !== "BinaryExpression" || (init.operator !== "|" && !digest.has(d))) continue;
+      if (d.id.type !== "Identifier" || !keepsValue(st.kind, d.id.name, rebound, written) || !init || init.type !== "BinaryExpression" || (init.operator !== "|" && !digest.has(d))) continue;
       const { left, right } = init;
       if (digest.has(d)) seeds.push({ name: d.id.name, samples: [digest.get(d)!] });
       else if (left.type === "Literal" && typeof left.value === "number" && right.type === "ConditionalExpression" && isNum(right.consequent, 1) && isNum(right.alternate, 0)) {
@@ -220,7 +226,7 @@ function digestSeedValues(program: Program, rebound: Set<string>, flag: SeedFlag
     if (st.type !== "VariableDeclaration") continue;
     for (const d of st.declarations) {
       const init = d.init;
-      if (d.id.type !== "Identifier" || !keepsValue(st.kind, d.id.name, written) || rebound.has(d.id.name) || !init || init.type !== "BinaryExpression" || !(init.operator === "|" || (readView && init.operator === "^")) || init.left.type === "PrivateIdentifier") continue;
+      if (d.id.type !== "Identifier" || !keepsValue(st.kind, d.id.name, rebound, written) || !init || init.type !== "BinaryExpression" || !(init.operator === "|" || (readView && init.operator === "^")) || init.left.type === "PrivateIdentifier") continue;
       const { left, right } = init;
       if (right.type !== "ConditionalExpression" || !isNum(right.consequent, 1) || !isNum(right.alternate, 0) || left.type === "Literal") continue;
       const env = new Map<string, number>();
