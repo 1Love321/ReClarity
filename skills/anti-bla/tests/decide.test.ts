@@ -122,13 +122,16 @@ console.log("sealed-ok");
     expect(existsSync(join(work, "a-clean"))).toBe(false);
   });
 
-  test("sealed by the check of fold-js: two files with the self-seal check are not folded", () => {
+  test("sealed by the check of fold-js: two files with the self-seal check give a folded read view", () => {
     const sealed = "const S = 4 | (1 === 1 ? 1 : 0);\nif (S & 1) { console.log('x'); }\nif (new Error('integrity check failed').message.length < 0) throw 1;\n";
     const dir = app("seal-text-app", { "a.js": `${sealed}require('./b.js');\n`, "b.js": sealed }, "a.js");
     const r = run(dir, { work: join(tmp, "w-selfseal"), rea: LIMITED });
     expect(r.verdict).toBe("sealed");
     expect(r.attempts).toHaveLength(1);
-    expect(existsSync(join(tmp, "w-selfseal", "a-clean"))).toBe(false);
+    expect(r.prepared).toBe(join(tmp, "w-selfseal", "a-clean"));
+    expect(r.decision?.readView).toBe(true);
+    expect(r.notes.join("\n")).toContain("read view");
+    expect(readFileSync(join(r.prepared, "a.js"), "utf8")).not.toContain("S & 1");
   });
 
   test("key 2 off: node runs no JS entry of the target, or the original does not run in the sandbox", () => {

@@ -22,7 +22,7 @@ export interface RunReport {
   target: string;
   scan: ScanReport;
   attempts: ReaAttempt[];
-  /** Path REA reads next: the target, or its clean copy when the verdict is `hardened`. */
+  /** Path REA reads next: the target, or its clean copy when the verdict is `hardened` or `sealed` (a read view). */
   prepared: string;
   /** `rea-failed`: REA failed for a reason that is not a limit, or the ledger already tried these bytes. `capped`: a cap of the ledger stopped the run. Left out without `--rea`: there is no result of REA to read. */
   verdict?: Verdict | "capped" | "rea-failed";

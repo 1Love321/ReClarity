@@ -361,7 +361,7 @@ test("BLA 3.5.x digest seed: a literal-only seed is one fixed number, its predic
   expect(run(r.code)).toBe(run(src));
 });
 
-test("foldPath leaves a build unchanged when two files carry the self-seal check", () => {
+test("foldPath folds a self-sealed build into a read view and marks the report", () => {
   const d = join(tmp, "sealed");
   mkdirSync(d, { recursive: true });
   const body = "const S = 4 | (1 === 1 ? 1 : 0);\nif (S & 1) { console.log('x'); }\nif (new Error('integrity check failed').message.length < 0) throw 1;\n";
@@ -369,5 +369,10 @@ test("foldPath leaves a build unchanged when two files carry the self-seal check
   writeFileSync(join(d, "b.js"), body);
   const rep = foldPath(d, join(tmp, "sealed-out"));
   expect(rep.selfSealed).toBe(true);
-  expect(readFileSync(join(tmp, "sealed-out/a.js"), "utf8")).toBe(body);
+  expect(rep.readView).toBe(true);
+  expect(rep.notes.join("\n")).toContain("read view");
+  expect(rep.files).toHaveLength(2);
+  const out = readFileSync(join(tmp, "sealed-out/a.js"), "utf8");
+  expect(out.length).toBeLessThan(body.length);
+  expect(out).not.toContain("S & 1");
 });
