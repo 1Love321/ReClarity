@@ -14,10 +14,12 @@ import { SENTINEL, findSentinels, isNativeExecutable } from "./lib/fuses.ts";
 import { cleanModel } from "./lib/model.ts";
 import { cleanPcap } from "./lib/pcap.ts";
 import { cleanPyc, extractBundle, isPyInstaller } from "./lib/pybox.ts";
-import { pycDecoyNames } from "./lib/pytarpit.ts";
+import { cleanClass } from "./lib/jvm.ts";
+import { pycDecoyNames, tarpitDecoyCount } from "./lib/pytarpit.ts";
+import { EMPTY_MAP, SHIELD_MARKER, cleanPlist, cleanPtx, cleanUf2, isBaitMap, mapRef } from "./lib/textfmt.ts";
 import { dropHoney, isSqlite } from "./lib/sqlite.ts";
 import { CONFIG_NAMES, FLOOD_MIN, MAX_BIN, REA_ASAR_DEFAULT_HEADER, floodEntries } from "./scan.ts";
-import { BAIT } from "./lib/trap.ts";
+import { BAIT, LURE } from "./lib/trap.ts";
 import { cleanBeam } from "./lib/beam.ts";
 import { REA_MAX_RUSTC_HASHES, enclaveSections, goBuildInfos, isGoFlood, rustcPaths, trailerStart } from "./lib/native.ts";
 import { cleanWasm } from "./lib/wasm.ts";
@@ -25,7 +27,7 @@ import { cleanDex, cleanIl2cpp, cleanZip, dotnetTrailerStart, isDexXref, shieldF
 import { readZip } from "./lib/zip.ts";
 
 export interface Action {
-  kind: "dropped-config" | "asar-flood-dropped" | "fuse-decoys-zeroed" | "copied-asar-unchanged" | "pyc-decoys-dropped" | "pyc-kept-unchanged" | "pyinstaller-extracted" | "pyinstaller-kept-unchanged" | "copied" | "skipped-symlink" | "wasm-decoys-dropped" | "beam-decoys-dropped" | "native-trailer-cut" | "go-buildinfo-plant-zeroed" | "rustc-decoys-zeroed" | "dart-decoys-zeroed" | "apk-dart-decoys-zeroed" | "sqlite-honey-dropped" | "model-decoys-removed" | "pcap-flood-dropped" | "evm-trailer-removed" | "zip-shield-cleaned" | "dex-shield-cut" | "dex-xref-dropped" | "il2cpp-shield-cut" | "dotnet-shield-cut" | "bun-sidecar-dropped" | "native-header-dropped" | "enclave-section-zeroed";
+  kind: "dropped-config" | "asar-flood-dropped" | "fuse-decoys-zeroed" | "copied-asar-unchanged" | "pyc-decoys-dropped" | "pyc-kept-unchanged" | "pyinstaller-extracted" | "pyinstaller-kept-unchanged" | "copied" | "skipped-symlink" | "wasm-decoys-dropped" | "beam-decoys-dropped" | "native-trailer-cut" | "go-buildinfo-plant-zeroed" | "rustc-decoys-zeroed" | "dart-decoys-zeroed" | "apk-dart-decoys-zeroed" | "sqlite-honey-dropped" | "model-decoys-removed" | "pcap-flood-dropped" | "evm-trailer-removed" | "zip-shield-cleaned" | "dex-shield-cut" | "dex-xref-dropped" | "il2cpp-shield-cut" | "dotnet-shield-cut" | "bun-sidecar-dropped" | "native-header-dropped" | "enclave-section-zeroed" | "map-bait-replaced" | "map-ref-dropped" | "plist-keys-dropped" | "ptx-trailer-cut" | "uf2-shield-dropped" | "class-shield-dropped";
   path: string;
   detail?: string;
 }
@@ -43,6 +45,7 @@ export interface SanitizeReport {
 const MIB = 1024 * 1024;
 const REA_ASAR_MAX = 256 * MIB;
 const MAX_PYC = 16 * MIB;
+const MAX_TEXT = 16 * MIB;
 const SUSPECT = /(^|\/)(enclave|tee|attestation)[^/]*/i;
 
 function sanitizeAsar(src: string, dst: string, r: SanitizeReport): void {
@@ -138,7 +141,8 @@ function sanitizePyc(src: string, dst: string, r: SanitizeReport): void {
   }
   const out = cleanPyc(src, dst);
   if (out.kind === "cleaned" && !out.removed.length && !out.trailerDropped) {
-    copyFileSync(src, dst); // nothing of BLA's in it: keep the exact bytes, not a re-marshalled copy
+    copyFileSync(src, dst); // nothing the cleaner can prove is BLA's: keep the exact bytes, not a re-marshalled copy
+    if (text.match(BAIT)) reportKept(src, r, "its text after the code is not the honey trailer shape (marshal string records)");
     return;
   }
   if (out.kind === "cleaned") {
@@ -148,6 +152,112 @@ function sanitizePyc(src: string, dst: string, r: SanitizeReport): void {
   copyFileSync(src, dst);
   r.actions.push({ kind: "pyc-kept-unchanged", path: src, detail: out.why });
 }
+
+/** The file is copied unchanged, and the report says so when the scan finds BLA text in it. */
+function reportKept(src: string, r: SanitizeReport, why: string): void {
+  r.actions.push({ kind: "copied", path: src, detail: `reported, not cleaned: ${why}` });
+}
+
+const SHIELD_OR_LURE = new RegExp(`${SHIELD_MARKER.source}|${LURE.source}`, "g");
+
+type TextResult = { out: Buffer | string; kind: Action["kind"]; detail: string } | { kind: Action["kind"]; why: string };
+
+function cleanMap(buf: Buffer, text: string): TextResult {
+  const kind = "map-bait-replaced";
+  if (isBaitMap(text)) return { out: EMPTY_MAP, kind, detail: `bait map (${buf.length} B) replaced by an empty v3 map` };
+  return { kind, why: "not the bait map shape (valid v3 JSON, lure text or a shield marker, an enclave source name)" };
+}
+
+function cleanPlistFile(_buf: Buffer, text: string): TextResult {
+  const kind = "plist-keys-dropped";
+  const c = cleanPlist(text);
+  if (c) return { out: c.text, kind, detail: `${c.dropped} BLA keys dropped${c.kept ? `; ${c.kept} with a dict or array value kept` : ""}` };
+  return { kind, why: "no XML plist key `BLAEnclave*`, `BLACanary*`, `BLATransport*` or `BLASystem*` with a scalar value" };
+}
+
+function cleanPtxFile(_buf: Buffer, text: string): TextResult {
+  const kind = "ptx-trailer-cut";
+  const c = cleanPtx(text);
+  if (c) return { out: c.text, kind, detail: `${c.cut} B trailer cut at the BLA-PTX-SHIELD line` };
+  return { kind, why: "the part after the `[BLA-PTX-SHIELD]` line is not only comments and `bla_tarpit_kernel_*` entries, or the marker is not at a line start" };
+}
+
+function cleanUf2File(buf: Buffer): TextResult {
+  const kind = "uf2-shield-dropped";
+  const c = cleanUf2(buf);
+  if (c) return { out: c.buffer, kind, detail: `${c.dropped} BLA-UF2-SHIELD blocks dropped; the other blocks are byte for byte` };
+  return { kind, why: "not a whole number of UF2 blocks, or no block with the shield tag" };
+}
+
+function cleanClassFile(buf: Buffer): TextResult {
+  const kind = "class-shield-dropped";
+  try {
+    const c = cleanClass(buf);
+    if (c) return { out: c.buffer, kind, detail: `${c.blanked} unused constant-pool strings emptied, ${c.attributes} BLA class attributes dropped; pool indexes and code are unchanged` };
+    return { kind, why: "no unused constant-pool string with BLA text and no BLA class attribute" };
+  } catch (e) {
+    return { kind, why: `the class file was not followed to its end (${(e as Error).message})` };
+  }
+}
+
+const TEXT_CLEANERS: Record<string, (buf: Buffer, text: string) => TextResult> = {
+  ".map": cleanMap,
+  ".plist": cleanPlistFile,
+  ".ptx": cleanPtxFile,
+  ".uf2": cleanUf2File,
+  ".class": cleanClassFile,
+};
+
+/** Clean one BLA 3.2 text format (source map, plist, PTX, UF2, JVM class). Whatever is not exactly BLA's shape is copied unchanged, and the report says "reported, not cleaned" when the scan finds BLA text in it. */
+function sanitizeText(ext: string, src: string, dst: string, r: SanitizeReport): void {
+  const st = statSync(src);
+  if (st.size > MAX_TEXT) return copyFileSync(src, dst);
+  const buf = readFileSync(src);
+  const text = buf.toString("latin1");
+  const clean = TEXT_CLEANERS[ext];
+  if (!clean) return copyFileSync(src, dst);
+  const res = clean(buf, text);
+  if (!("out" in res)) {
+    copyFileSync(src, dst);
+    if (text.match(SHIELD_OR_LURE)) reportKept(src, r, res.why);
+    return;
+  }
+  const bytes = typeof res.out === "string" ? Buffer.from(res.out, "latin1") : res.out;
+  const left = bytes.toString("latin1").match(SHIELD_OR_LURE)?.length ?? 0;
+  writeFileSync(dst, bytes, { mode: st.mode });
+  r.actions.push({ kind: res.kind, path: src, detail: res.detail + (left ? `; ${left} BLA words remain (reported, not cleaned)` : "") });
+}
+
+/** The bait map a JS file points at, when the pointer is a plain name inside the same tree and the file is a bait map. */
+function baitMapOf(src: string, ref: { name: string } | undefined): string | undefined {
+  const map = ref && join(dirname(src), ref.name);
+  if (!map || !existsSync(map) || !lstatSync(map).isFile()) return undefined;
+  return statSync(map).size <= MAX_TEXT && isBaitMap(readFileSync(map, "utf8")) ? map : undefined;
+}
+
+/** A JS file loses its `//# sourceMappingURL=` line when that line names a bait map in the same tree: the map becomes an empty one, so the line would point at nothing. */
+function sanitizeJs(_ext: string, src: string, dst: string, r: SanitizeReport): void {
+  const st = statSync(src);
+  const js = st.size <= MAX_TEXT ? readFileSync(src).toString("latin1") : "";
+  const ref = mapRef(js);
+  if (!ref || !baitMapOf(src, ref)) return copyFileSync(src, dst);
+  writeFileSync(dst, Buffer.from(js.slice(0, ref.start) + js.slice(ref.end), "latin1"), { mode: st.mode });
+  r.actions.push({ kind: "map-ref-dropped", path: src, detail: `sourceMappingURL line to ${ref.name} dropped` });
+}
+
+/** A Python source file with BLA's tarpit or lure text is copied unchanged: only a run proves a decoy unused, and `coverage.ts` does that. */
+function reportPython(_ext: string, src: string, dst: string, r: SanitizeReport): void {
+  copyFileSync(src, dst);
+  if (statSync(src).size > MAX_TEXT) return;
+  const text = readFileSync(src, "latin1");
+  if (tarpitDecoyCount(text) || LURE.test(text)) reportKept(src, r, "Python source: a decoy is proved unused only by a run, so use `coverage.ts` (it removes the tarpit from its own copy)");
+}
+
+const TEXT_HANDLERS = new Map<string, (ext: string, src: string, dst: string, r: SanitizeReport) => void>([
+  ...Object.keys(TEXT_CLEANERS).map((e): [string, typeof sanitizeText] => [e, sanitizeText]),
+  ...[".js", ".cjs", ".mjs"].map((e): [string, typeof sanitizeText] => [e, sanitizeJs]),
+  [".py", reportPython],
+]);
 
 /** A PyInstaller bundle becomes a folder of its unpacked files with every .pyc cleaned as above. It is a tree, not a rebuilt bundle, so only REA reads it; it does not run. */
 function sanitizeBundle(src: string, dst: string, r: SanitizeReport, isNamedByGlue: (name: string) => boolean): void {
@@ -261,8 +371,10 @@ function copyTree(src: string, dst: string, r: SanitizeReport, isNamedByGlue: (n
   }
   mkdirSync(dirname(dst), { recursive: true });
   const ext = extname(src);
+  const textHandler = TEXT_HANDLERS.get(ext);
   if (CONFIG_NAMES.includes(basename(src))) r.actions.push({ kind: "dropped-config", path: src });
   else if (ext === ".asar") sanitizeAsar(src, dst, r);
+  else if (textHandler) textHandler(ext, src, dst, r);
   else if (st.size <= MAX_BIN && isNativeExecutable(src) && isPyInstaller(src)) sanitizeBundle(src, dst, r, isNamedByGlue);
   else if (ext === ".pyc" && st.size <= MAX_PYC) sanitizePyc(src, dst, r);
   else if (ext === ".wasm") sanitizeWasm(src, dst, r, isNamedByGlue);

@@ -22,6 +22,7 @@ import { BAIT, DIRECTIVE } from "./lib/trap.ts";
 import { extractBundle, isPyInstaller } from "./lib/pybox.ts";
 import { cleanDex, cleanIl2cpp, dotnetTrailerStart, isDexXref, shieldFileId, zipHits } from "./lib/bla322.ts";
 import { readZip } from "./lib/zip.ts";
+import { SHIELD_MARKER } from "./lib/textfmt.ts";
 
 /** Newest BLA that the benchmark checked (docs/benchmark/results). The shapes in references/signatures.md come from 3.2.2; 3.5.x and 3.6.1 samples were checked later. */
 export const BLA_VERSION = "3.6.1";
@@ -168,7 +169,6 @@ const RULES: Record<string, { weight: number; min: number }> = {
 };
 export const CONFIG_NAMES = [".blarc", ".blarc.json", "bla.config.json", ".bla-manifest.json"];
 /** BLA 3.2 text formats (PTX, plist, source map, UF2, JVM class) carry a shield tag, a diagnostic key or a canary credential. They have no code shape to match, so the marker is the finding. */
-const SHIELD_MARKER = /\[BLA-[A-Z0-9]+(?:-[A-Z0-9]+)*[\]:]|BLASystemDiagnostic_\d|PROTECTED_CANARY_CREDENTIAL|bla_canary_synthetic_|AKIAIOSFODNN7EXAMPLE/g;
 const TEXT_EXTS = [".ptx", ".plist", ".map", ".uf2", ".class"];
 const ENCLAVE = /enclave|attestation|tpm2_|nitroenclave|vsock|hardware-sealed/gi;
 const DECOY_IPC = /delegatedToEnclave\s*:\s*true|fallbackStub\s*:\s*true/g;
