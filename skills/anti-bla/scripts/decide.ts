@@ -303,7 +303,8 @@ export function decide(target: string, rea: ReaResult, opts: { work: string; cov
     if (drift.length) return sealedView(makeCopy(), `a copy of the program with one added newline at the end of each JS file runs differently (${drift.join(", ")}). The program checks its own bytes.`);
     const c = makeCopy();
     if (c.fold.selfSealed) return sealedView(c, "two or more JS files carry the self-seal check.");
-    const [[fb, fa], [bb, ba]] = [d.proof.files, d.proof.bytes];
+    const proof = d.proof!; // makeCopy set it
+    const [[fb, fa], [bb, ba]] = [proof.files, proof.bytes];
     if (fa >= fb && ba >= bb) {
       d.notes.push(`key 2 off: the clean copy lost no bytes and no entries (${bb} B in ${fb} files, as the original), so the cause of the limit is not proven. REA reads the original.`);
       return d;
@@ -313,17 +314,17 @@ export function decide(target: string, rea: ReaResult, opts: { work: string; cov
     const copy = b && runAlone(b.root, b.entry);
     const gap = copy ? differ(orig, copy) : [];
     if (!copy || !ran(copy) || gap.length) {
-      d.proof.runs = gap;
+      proof.runs = gap;
       const cause = copy ? (ran(copy) ? `these channels differ: ${gap.join(", ")}` : why(copy)) : "node runs no JS entry of it";
       d.notes.push(`key 2 off: the clean copy does not behave like the original (${cause}). REA reads the original.`);
       return d;
     }
-    d.proof.runs = "equal";
+    proof.runs = "equal";
     d.verdict = "hardened";
     d.path = c.path;
     d.env = c.reaEnv;
-    const { fold } = d.proof;
-    d.notes.push(`key 2 on: the clean copy lost ${fb - fa} files and ${bb - ba} B. The fold removed ${fold.tests} opaque tests, ${fold.branches} branches and ${fold.declarations} declarations in ${d.proof.changed.length} JS files.`);
+    const { fold } = proof;
+    d.notes.push(`key 2 on: the clean copy lost ${fb - fa} files and ${bb - ba} B. The fold removed ${fold.tests} opaque tests, ${fold.branches} branches and ${fold.declarations} declarations in ${proof.changed.length} JS files.`);
     d.notes.push("The original and the copy behave the same in the sandbox: stdout, stderr, exit status, files written, child processes, network connects and IPC calls.");
     d.notes.push(`REA reads ${c.path}.`);
     return d;
@@ -331,4 +332,15 @@ export function decide(target: string, rea: ReaResult, opts: { work: string; cov
     for (const p of scratch) rmSync(p, { recursive: true, force: true });
     if (d.verdict !== "hardened" && !d.readView) for (const x of copyParts("a")) rmSync(join(opts.work, x), { recursive: true, force: true });
   }
+}
+
+/** The one stderr line of the shim and the MCP proxy for a verdict. `undefined` for `clear`: nothing is added to the output of REA. */
+export function summary(d: Decision): string | undefined {
+  if (d.verdict === "clear") return undefined;
+  const l = d.limit;
+  const limit = !l ? "no limit" : "capacityError" in l ? "REA hit a capacity limit" : l.record.kind === "coverage" ? `REA status ${l.record.status} (${l.record.limits.join(", ")})` : `REA refused at ${l.record.admission}${l.env ? `; set ${l.env.name}=${l.env.value} to read the original` : ""}`;
+  const p = d.proof;
+  if (d.verdict === "hardened" && p) return `hardened: ${p.fold.declarations} declarations, ${p.fold.tests} tests, ${p.fold.branches} branches and ${p.bytes[0] - p.bytes[1]} bytes removed; the program output is equal (${limit})`;
+  if (d.verdict === "sealed") return `sealed: the program checks its own bytes, so nothing was changed (${limit})`;
+  return `limited-real: ${limit}; the target is not proven hardened, so nothing was changed`;
 }

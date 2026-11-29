@@ -1,0 +1,134 @@
+#!/usr/bin/env bun
+// reclarity-shim: `rea` for ReClarity. It runs the real REA once and keeps its stdout in a file. decide.ts judges that result.
+// Only a `hardened` verdict runs REA again, on a clean copy. Every other result is the stdout of the first run, byte for byte,
+// with the exit code of REA. Plain REA runs when RECLARITY=off, for any other command, or when ReClarity fails before REA runs.
+// install.ts copies this file onto PATH. The copy finds the skill folder in the install state; run in place, it uses its own folder.
+import { accessSync, constants, existsSync, mkdtempSync, readFileSync, rmSync, statSync, openSync, closeSync } from "node:fs";
+import { constants as os, homedir, tmpdir } from "node:os";
+import { delimiter, join, resolve } from "node:path";
+import type { Subprocess } from "bun";
+
+const MARK = "reclarity-shim";
+/** The command whose result shows REA's limit record and whose first argument is the path of the target. */
+const WRAPPED = "analyze-javascript-application";
+const STATE = join(homedir(), ".config", "reclarity", "install.json");
+const STDERR_KEEP = 64 << 10;
+
+const isFile = (file: string): boolean => {
+  try {
+    accessSync(file, constants.X_OK);
+    return statSync(file).isFile();
+  } catch {
+    return false;
+  }
+};
+
+/** The first `rea` on PATH that is not a ReClarity shim. A shim never starts a shim, so there is no loop. */
+async function findReal(): Promise<string | undefined> {
+  for (const dir of (process.env.PATH ?? "").split(delimiter)) {
+    const file = join(dir || ".", "rea");
+    if (isFile(file) && !(await Bun.file(file).slice(0, 512).text()).includes(MARK)) return file;
+  }
+  return undefined;
+}
+
+const skillDir = (): string => {
+  try {
+    return JSON.parse(readFileSync(STATE, "utf8")).skill;
+  } catch {
+    return join(import.meta.dir, "..");
+  }
+};
+
+let child: Subprocess | undefined;
+let stopped: string | undefined;
+for (const s of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
+  process.on(s, () => {
+    stopped = s;
+    child?.kill(s);
+  });
+
+interface Ran {
+  code: number | null;
+  signal: string | null;
+  /** The last 64 KB of stderr. All of it is also passed on live. */
+  stderr: string;
+}
+
+/** Run REA. `stdout` is "inherit" or the file descriptor of the spool. */
+async function runReal(real: string, args: string[], env: Record<string, string | undefined>, stdout: "inherit" | number): Promise<Ran> {
+  const p = (child = Bun.spawn([real, ...args], { env, stdin: "inherit", stdout, stderr: stdout === "inherit" ? "inherit" : "pipe" }));
+  let stderr = "";
+  if (p.stderr instanceof ReadableStream) {
+    const text = new TextDecoder();
+    for await (const chunk of p.stderr) {
+      process.stderr.write(chunk);
+      stderr = (stderr + text.decode(chunk, { stream: true })).slice(-STDERR_KEEP);
+    }
+  }
+  await p.exited;
+  return { code: p.exitCode, signal: p.signalCode, stderr };
+}
+
+async function spoolRun(real: string, args: string[], env: Record<string, string | undefined>, spool: string): Promise<Ran> {
+  const fd = openSync(spool, "w");
+  try {
+    return await runReal(real, args, env, fd);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+const say = (line: string): void => void process.stderr.write(`[reclarity] ${line}\n`);
+
+/** The result of one call: the output of the run that counts, and how REA ended. */
+async function guarded(real: string, args: string[], target: string): Promise<Ran> {
+  const dir = mkdtempSync(join(tmpdir(), "reclarity-rea-"));
+  try {
+    const spool = join(dir, "rea-1.stdout");
+    const first = await spoolRun(real, args, process.env, spool);
+    if (stopped) return { code: null, signal: stopped, stderr: "" };
+    let kept = { ran: first, spool };
+    try {
+      const m: typeof import("../scripts/decide.ts") = await import(join(skillDir(), "scripts", "decide.ts"));
+      const d = m.decide(target, { exitCode: first.code, stderr: first.stderr, spool }, { work: join(dir, "work") });
+      if (stopped) return { code: null, signal: stopped, stderr: "" };
+      const line = m.summary(d);
+      if (d.verdict === "hardened") {
+        const spool2 = join(dir, "rea-2.stdout");
+        const second = await spoolRun(real, [args[0]!, d.path, ...args.slice(2)], { ...process.env, ...d.env }, spool2);
+        // a run that failed and shows no limit is a failure of REA, not a result for the clean copy
+        const failed = second.code !== 0 && !m.reaLimit({ exitCode: second.code, stderr: second.stderr, spool: spool2 });
+        if (!failed) kept = { ran: second, spool: spool2 };
+        say(`${line}; ${failed ? "REA failed on the clean copy, so this is the output for the original" : "REA read the clean copy"}`);
+      } else if (line) say(line);
+    } catch (e) {
+      say(`error: ${(e as Error).message}; the output of REA is unchanged`);
+    }
+    try {
+      await Bun.write(Bun.stdout, Bun.file(kept.spool));
+    } catch {
+      /* the reader of stdout closed the pipe */
+    }
+    return kept.ran;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const exit = (r: Ran): never => process.exit(r.code ?? 128 + (os.signals[r.signal as keyof typeof os.signals] ?? 0));
+
+const args = process.argv.slice(2);
+const real = await findReal();
+if (!real) {
+  console.error("rea: command not found (the ReClarity shim found no other `rea` on PATH)");
+  process.exit(127);
+}
+const wrapped = process.env.RECLARITY !== "off" && args[0] === WRAPPED && args[1] !== undefined && !args[1].startsWith("-") && existsSync(args[1]);
+try {
+  exit(wrapped ? await guarded(real, args, resolve(args[1]!)) : await runReal(real, args, process.env, "inherit"));
+} catch (e) {
+  // ReClarity failed before REA ran: plain REA gives the answer
+  say(`error: ${(e as Error).message}; running plain REA`);
+  exit(await runReal(real, args, process.env, "inherit"));
+}

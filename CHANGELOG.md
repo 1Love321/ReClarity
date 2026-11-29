@@ -4,6 +4,13 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and u
 
 ## [Unreleased]
 
+### Added (start when REA runs, refs #53)
+
+- `skills/anti-bla/bin/rea`, a `rea` shim that runs the real REA once, judges the result with `decide.ts`, and runs REA again on the clean copy only for a `hardened` verdict. All other results keep the stdout and the exit code of REA. It adds one `[reclarity]` line on stderr. `RECLARITY=off` gives plain REA.
+- `skills/anti-bla/scripts/mcp-proxy.ts`, the same decision for the `analyze_javascript_application` result of the REA MCP server, for agents that never run `rea` in a shell.
+- `skills/anti-bla/scripts/install.ts` copies the shim before the real REA on `PATH`, wraps the MCP launchers that `rea setup` registered (through `rea mcp add --command`), reports both with `--check`, and undoes both with `--remove`. No hook, no agent settings, and no shell profile change.
+- `decide.ts` exports `summary()`, the one line for a verdict; its `d.proof` types now narrow, so `bun run typecheck` passes again.
+
 ### Added (newest BLA)
 
 - Benchmark run on BLA 3.6.1, the newest `bla-agents` release (refs #61, closes #61): `docs/benchmark/results/bla-3.6.1.json`. ReClarity: 4 of 5 JS seeds correct (`s4all` is a self-seal read view that does not run), 3 of 3 release files correct, release ASAR header 687 B. LASIK: 0 of 5 and 2 of 3. REA 6.10.1 on the hardened `s1` build: verdict `limited-real`, status `limit`. `BLA_VERSION` in `scan.ts` is now `3.6.1` (newest BLA checked); the signature shapes in `references/signatures.md` are still the 3.2.2 ones.
