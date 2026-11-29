@@ -284,15 +284,13 @@ export function decide(target: string, rea: ReaResult, opts: { work: string; cov
     const probe = withNewlines(a.root);
     scratch.push(probe);
     const drift = differ(orig, runAlone(probe, a.entry));
-    const makeCopy = (): CleanCopy => {
-      const c = cleanCopy(target, opts.work, "a", !!opts.coverage, d.notes);
-      d.proof = proofOf(target, c);
-      return c;
-    };
-    const sealedView = (c: CleanCopy, why: string): Decision => {
+    const c = cleanCopy(target, opts.work, "a", !!opts.coverage, d.notes);
+    const proof = proofOf(target, c);
+    d.proof = proof;
+    const sealedView = (why: string): Decision => {
       d.verdict = "sealed";
       d.notes.push(`sealed: ${why}`);
-      if (d.proof!.files[1] < d.proof!.files[0] || d.proof!.bytes[1] < d.proof!.bytes[0]) {
+      if (proof.files[1] < proof.files[0] || proof.bytes[1] < proof.bytes[0]) {
         d.path = c.path;
         d.env = c.reaEnv;
         d.readView = true;
@@ -300,11 +298,10 @@ export function decide(target: string, rea: ReaResult, opts: { work: string; cov
       } else d.notes.push("The fold removed nothing. REA reads the original.");
       return d;
     };
-    const c = makeCopy();
-    if (drift.length) return sealedView(c, `a copy of the program with one added newline at the end of each JS file runs differently (${drift.join(", ")}). The program checks its own bytes.${c.fold.sidecarSealed ? " The entry file also carries the sidecar seal: it hashes its sibling files at run time." : ""}`);
-    if (c.fold.selfSealed) return sealedView(c, "two or more JS files carry the self-seal check.");
-    if (c.fold.sidecarSealed) return sealedView(c, "the entry file carries the sidecar seal: it hashes its sibling files at run time, and a clean copy that changed one of them does not run.");
-    const [[fb, fa], [bb, ba]] = [d.proof!.files, d.proof!.bytes];
+    if (drift.length) return sealedView(`a copy of the program with one added newline at the end of each JS file runs differently (${drift.join(", ")}). The program checks its own bytes.${c.fold.sidecarSealed ? " The entry file also carries the sidecar seal: it hashes its sibling files at run time." : ""}`);
+    if (c.fold.selfSealed) return sealedView("two or more JS files carry the self-seal check.");
+    if (c.fold.sidecarSealed) return sealedView("the entry file carries the sidecar seal: it hashes its sibling files at run time, and a clean copy that changed one of them does not run.");
+    const [[fb, fa], [bb, ba]] = [proof.files, proof.bytes];
     if (fa >= fb && ba >= bb) {
       d.notes.push(`key 2 off: the clean copy lost no bytes and no entries (${bb} B in ${fb} files, as the original), so the cause of the limit is not proven. REA reads the original.`);
       return d;
@@ -314,17 +311,17 @@ export function decide(target: string, rea: ReaResult, opts: { work: string; cov
     const copy = b && runAlone(b.root, b.entry);
     const gap = copy ? differ(orig, copy) : [];
     if (!copy || !ran(copy) || gap.length) {
-      d.proof!.runs = gap;
+      proof.runs = gap;
       const cause = copy ? (ran(copy) ? `these channels differ: ${gap.join(", ")}` : why(copy)) : "node runs no JS entry of it";
       d.notes.push(`key 2 off: the clean copy does not behave like the original (${cause}). REA reads the original.`);
       return d;
     }
-    d.proof!.runs = "equal";
+    proof.runs = "equal";
     d.verdict = "hardened";
     d.path = c.path;
     d.env = c.reaEnv;
-    const { fold } = d.proof!;
-    d.notes.push(`key 2 on: the clean copy lost ${fb - fa} files and ${bb - ba} B. The fold removed ${fold.tests} opaque tests, ${fold.branches} branches and ${fold.declarations} declarations in ${d.proof!.changed.length} JS files.`);
+    const { fold } = proof;
+    d.notes.push(`key 2 on: the clean copy lost ${fb - fa} files and ${bb - ba} B. The fold removed ${fold.tests} opaque tests, ${fold.branches} branches and ${fold.declarations} declarations in ${proof.changed.length} JS files.`);
     d.notes.push("The original and the copy behave the same in the sandbox: stdout, stderr, exit status, files written, child processes, network connects and IPC calls.");
     d.notes.push(`REA reads ${c.path}.`);
     return d;
