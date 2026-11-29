@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { edges } from "../scripts/decide.ts";
 import { run } from "../scripts/run.ts";
 import { scan } from "../scripts/scan.ts";
-import { FIXTURES, readFixture } from "./fixtures/make.ts";
+import { FIXTURES, SIDECAR_SEALED_ENTRY, readFixture } from "./fixtures/make.ts";
 
 const sandboxWorks = !!Bun.which("bwrap") && Bun.spawnSync(["bwrap", "--ro-bind", "/", "/", "true"]).exitCode === 0;
 const tmp = mkdtempSync(join(tmpdir(), "antibla-decide-"));
@@ -119,6 +119,7 @@ console.log("sealed-ok");
     expect(readFileSync(seen, "utf8").trim().split("\n")).toHaveLength(1);
     expect(r.prepared).toBe(dir);
     expect(r.notes.join("\n")).toContain("one added newline");
+    expect(r.notes.join("\n")).not.toContain("sidecar seal");
     expect(existsSync(join(work, "a-clean"))).toBe(false);
   });
 
@@ -132,6 +133,41 @@ console.log("sealed-ok");
     expect(r.decision?.readView).toBe(true);
     expect(r.notes.join("\n")).toContain("read view");
     expect(readFileSync(join(r.prepared, "a.js"), "utf8")).not.toContain("S & 1");
+  });
+
+  test("sealed by the sidecar seal of fold-js: one entry file with the seal gives a folded read view", () => {
+    const dir = app("sidecar-seal-app", { "main.js": SIDECAR_SEALED_ENTRY, "model.wasm": "sidecar" }, "main.js");
+    const work = join(tmp, "w-sidecar-seal");
+    const r = run(dir, { work, rea: LIMITED });
+    expect(r.verdict).toBe("sealed");
+    expect(r.attempts).toHaveLength(1);
+    expect(r.prepared).toBe(join(work, "a-clean"));
+    expect(r.decision?.readView).toBe(true);
+    expect(r.notes.find((n) => n.startsWith("sealed:"))).toContain("the entry file carries the sidecar seal");
+    expect(readFileSync(join(r.prepared, "main.js"), "utf8")).not.toContain("S & 1");
+  });
+
+  test("sealed by the newline probe and the sidecar seal: the reason keeps its first sentence and also names the seal when the entry hashes a JS file", () => {
+    // a stand-in for a `--sidecar-entangle` entry that hashes a JS sibling (the BLA 3.6.1 sample hashes `model.js`): one added newline breaks it
+    const sibling = "module.exports = 1;\n";
+    const entry = `const fs = require("node:fs");
+const crypto = require("node:crypto");
+const tag = "scn1-602abb445a73216c8044bcdc78f3854b";
+if (crypto.createHash("sha256").update(fs.readFileSync(__dirname + "/b.js")).digest("hex") !== "${createHash("sha256").update(sibling).digest("hex")}") throw new Error("integrity binding mismatch");
+const S = 4 | (1 === 1 ? 1 : 0);
+if (S & 1) { console.log('x'); }
+`;
+    const work = join(tmp, "w-sidecar-hash");
+    const r = run(app("sidecar-hash-app", { "a.js": entry, "b.js": sibling }, "a.js"), { work, rea: LIMITED });
+    expect(r.verdict).toBe("sealed");
+    expect(r.attempts).toHaveLength(1);
+    expect(r.prepared).toBe(join(work, "a-clean"));
+    expect(r.decision?.readView).toBe(true);
+    // the fold note also says "sidecar seal", so read the reason line of decide itself
+    const reason = r.notes.find((n) => n.startsWith("sealed:")) ?? "";
+    expect(reason).toContain("one added newline");
+    expect(reason).toContain("The program checks its own bytes.");
+    expect(reason).toContain("sidecar seal");
   });
 
   test("key 2 off: node runs no JS entry of the target, or the original does not run in the sandbox", () => {

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildAsar } from "../scripts/lib/asar.ts";
 import { scan, type ScanReport } from "../scripts/scan.ts";
-import { FIXTURES, floodAsar, fuseBinary } from "./fixtures/make.ts";
+import { FIXTURES, SIDECAR_SEALED_ENTRY, floodAsar, fuseBinary } from "./fixtures/make.ts";
 
 const tmp = mkdtempSync(join(tmpdir(), "antibla-scan-"));
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
@@ -30,6 +30,19 @@ describe("scan", () => {
     const f = join(tmp, "weak-markers.js");
     writeFileSync(f, "const dbg = process.execArgv.includes('--inspect') || !!process.env.NODE_OPTIONS || !!globalThis.navigator?.webdriver;\nconsole.log(dbg);\n");
     expect(ids(scan(f))).not.toContain("runtime_guard");
+  });
+
+  test("sidecar seal: BLA's `--sidecar-entangle` tag and its error text each count once per JS file, and a plain file has none", () => {
+    const d = join(tmp, "sidecar-seal");
+    mkdirSync(d, { recursive: true });
+    writeFileSync(join(d, "entry.js"), SIDECAR_SEALED_ENTRY);
+    writeFileSync(join(d, "tag-only.js"), 'const tag = "scn1-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";\n');
+    writeFileSync(join(d, "text-only.js"), 'const reason = "integrity binding mismatch";\n');
+    writeFileSync(join(d, "plain.js"), "module.exports = 1;\n");
+    const f = scan(d).findings.find((x) => x.id === "sidecar_seal");
+    expect(f?.count).toBe(3);
+    for (const name of ["entry.js", "tag-only.js", "text-only.js"]) expect(f?.where).toContain(join(d, name));
+    expect(ids(scan(join(d, "plain.js")))).not.toContain("sidecar_seal");
   });
 
   test("shape detection survives renamed identifiers and stripped bait text", () => {

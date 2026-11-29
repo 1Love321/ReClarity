@@ -5,6 +5,9 @@ import { parse, type AnyNode, type Comment, type Expression, type Node, type Pro
 
 export type { AnyNode, Expression, Program };
 
+/** BLA `--sidecar-entangle` (3.4.0 and later, issue #79): the entry file carries its public seed tag `scn1-<32 hex>` and the text of the error it throws when a hashed sibling changed (`shields/runtime/sidecar-entangle.js`, read in 3.6.1). No `g` flag, so `.test` keeps no state. */
+export const SIDECAR_SEAL = /\bscn1-[0-9a-f]{32}\b|integrity binding mismatch/;
+
 /** Parse as a script, else as a module. Pass `comments` to collect the comments. */
 export function parseJs(src: string, comments?: Comment[]): Program {
   const o = { ecmaVersion: "latest", allowHashBang: true, allowReturnOutsideFunction: true, onComment: comments } as const;

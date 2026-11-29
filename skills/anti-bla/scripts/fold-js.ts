@@ -6,7 +6,7 @@
 import { copyFileSync, cpSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, extname, join } from "node:path";
 import { buildAsar, openAsar, type OpenAsar } from "./lib/asar.ts";
-import { findSeeds, kids, opaqueValue, parseJs, type AnyNode, type Seed, type SeedFlag } from "./lib/js.ts";
+import { findSeeds, kids, opaqueValue, parseJs, SIDECAR_SEAL, type AnyNode, type Seed, type SeedFlag } from "./lib/js.ts";
 import { cutDeadText } from "./lib/dead-text.ts";
 import { pruneJs } from "./lib/prune.ts";
 import { lureCounts } from "./lib/trap.ts";
@@ -84,7 +84,7 @@ function foldPass(src: string, seeds: Seed[], stats: FoldStats): string {
   return src.slice(0, ast.start) + render(ast) + src.slice(ast.end);
 }
 
-/** `readView`: fold the copy of a self-sealed build, which is read and never runs (see `FoldReport.readView`). */
+/** `readView`: fold the copy of a sealed build (self-seal or sidecar seal), which is read and never runs (see `FoldReport.readView`). */
 export function foldJs(src: string, seedFlag: SeedFlag = 1, readView = false): FoldResult {
   const stats: FoldStats = { predicatesFolded: 0, branchesDropped: 0, declarationsRemoved: 0, sinkCallsRemoved: 0, shadowRuntimeRemoved: 0, deadTextRemoved: 0, sourceMapStripped: false };
   const seeds = findSeeds(parseJs(src), seedFlag, readView);
@@ -125,28 +125,30 @@ export interface FoldReport {
   notes: string[];
   /** Two or more JS files carry the self-seal check: they hash each other's bytes at run time (BLA 3.2.1 and 3.5.9 samples), so any fold makes the build throw. The fold still runs on the copy, and the copy is a read view for REA: it does not run. A single sealed file folds and still runs (3.2.2 sample). shortcut: counts check text, does not prove the files hash each other. */
   selfSealed: boolean;
-  /** True when `selfSealed`: the folded copy is for reading only and will throw `integrity check failed` if run. There a seed that reads the seal digest folds as in the build without the seal (`lib/js.ts` `digestSeedValues`), and where live code reads that seed as a value the copy shows the number it holds in that build. */
+  /** A JS file carries BLA's sidecar seal (`--sidecar-entangle`): the entry hashes its sibling files at run time, so the copy throws `integrity binding mismatch` when the cleaning changed one of them. One file is enough, because its seal covers the other files. shortcut: counts the tag and the error text, does not prove that the entry hashes its siblings. */
+  sidecarSealed: boolean;
+  /** True when `selfSealed` or `sidecarSealed`: the folded copy is for reading only and will throw `integrity check failed` if run (a sidecar-sealed copy throws `integrity binding mismatch` when the cleaning changed a hashed sibling). There a seed that reads the seal digest folds as in the build without the seal (`lib/js.ts` `digestSeedValues`), and where live code reads that seed as a value the copy shows the number it holds in that build. */
   readView: boolean;
 }
 
-const SEAL_MARKER = "integrity check failed";
+const SEAL_MARKER = /integrity check failed/;
 
-/** JS files under `src` (a file, folder or ASAR) that carry BLA's self-seal check. */
-function sealedFiles(src: string): number {
+/** JS files under `src` (a file, folder or ASAR) that carry `seal`: BLA's self-seal check (`SEAL_MARKER`) or its sidecar seal (`SIDECAR_SEAL`). */
+function sealedFiles(src: string, seal: RegExp): number {
   if (lstatSync(src).isSymbolicLink()) return 0;
-  if (statSync(src).isDirectory()) return readdirSync(src).reduce((n, e) => n + (e === "node_modules" ? 0 : sealedFiles(join(src, e))), 0);
+  if (statSync(src).isDirectory()) return readdirSync(src).reduce((n, e) => n + (e === "node_modules" ? 0 : sealedFiles(join(src, e), seal)), 0);
   if (extname(src) === ".asar") {
     let asar: OpenAsar | undefined;
     try {
       asar = openAsar(src);
-      return asar.files.filter((f) => !f.node.unpacked && f.node.link === undefined && isJs(f.path) && !f.path.includes("node_modules/") && asar!.read(f).includes(SEAL_MARKER)).length;
+      return asar.files.filter((f) => !f.node.unpacked && f.node.link === undefined && isJs(f.path) && !f.path.includes("node_modules/") && seal.test(asar!.read(f).toString("utf8"))).length;
     } catch {
       return 0;
     } finally {
       asar?.close();
     }
   }
-  return isJs(src) && readFileSync(src, "utf8").includes(SEAL_MARKER) ? 1 : 0;
+  return isJs(src) && seal.test(readFileSync(src, "utf8")) ? 1 : 0;
 }
 
 function tryFold(label: string, code: string, flag: SeedFlag, rep: FoldReport): FoldResult | undefined {
@@ -246,9 +248,12 @@ function foldTree(src: string, dst: string, flag: SeedFlag, rep: FoldReport): vo
 }
 
 export function foldPath(src: string, dst: string, flag: SeedFlag = 1): FoldReport {
-  const rep: FoldReport = { tool: "anti-bla/fold-js", files: [], liveText: [], notes: [], selfSealed: false, readView: false };
-  rep.selfSealed = rep.readView = sealedFiles(src) >= 2;
-  if (rep.readView) rep.notes.push(`${src}: self-sealed build. The copy is a read view: it is folded for REA to read, and it does not run (the seal hashes the file bytes at run time).`);
+  const rep: FoldReport = { tool: "anti-bla/fold-js", files: [], liveText: [], notes: [], selfSealed: false, sidecarSealed: false, readView: false };
+  rep.selfSealed = sealedFiles(src, SEAL_MARKER) >= 2;
+  rep.sidecarSealed = sealedFiles(src, SIDECAR_SEAL) >= 1;
+  rep.readView = rep.selfSealed || rep.sidecarSealed;
+  if (rep.selfSealed) rep.notes.push(`${src}: self-sealed build. The copy is a read view: it is folded for REA to read, and it does not run (the seal hashes the file bytes at run time).`);
+  else if (rep.sidecarSealed) rep.notes.push(`${src}: sidecar seal. The copy is a read view: it is folded for REA to read, and it does not run (the entry file hashes its sibling files at run time).`);
   foldTree(src, dst, flag, rep);
   return rep;
 }
