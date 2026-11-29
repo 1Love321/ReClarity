@@ -142,6 +142,7 @@ const RULES: Record<string, { weight: number; min: number }> = {
   enclave_words: { weight: 5, min: 10 },
   sqlite_honey: { weight: 40, min: 1 },
   model_nesting_breaker: { weight: 40, min: 1 },
+  model_shield: { weight: 40, min: 1 },
   pcap_flood: { weight: 40, min: 1 },
   evm_trailer: { weight: 40, min: 1 },
   dart_pool_decoy: { weight: 40, min: 1 },
@@ -375,7 +376,10 @@ function scanData(kind: NonNullable<ReturnType<typeof dataKind>>, path: string, 
     }
     case "model": {
       const d = findModelDecoys(path);
-      if (d?.remove.length) acc.add("model_nesting_breaker", `${path}: ${d.format}, nesting ${d.depth} (REA limit 32), ${d.remove.length} entries`, d.remove.length);
+      if (d?.remove.length) {
+        const nesting = d.depth ? `nesting ${d.depth} (REA limit 32), ` : "";
+        acc.add(d.depth ? "model_nesting_breaker" : "model_shield", `${path}: ${d.format}, ${nesting}${d.remove.length} entries`, d.remove.length);
+      }
       return;
     }
     case "pcap": {

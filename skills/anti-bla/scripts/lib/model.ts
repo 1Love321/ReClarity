@@ -1,9 +1,14 @@
-// BLA 3.1.0 model shields, safetensors and GGUF. Both plant a nesting breaker one level past REA's limit
-// (MODEL_JSON_NESTING / MODEL_METADATA_NESTING = 32) and add `enclave.*` bait metadata.
+// BLA model shields, safetensors and GGUF.
+// BLA 3.1.0 plants a nesting breaker one level past REA's limit (MODEL_JSON_NESTING / MODEL_METADATA_NESTING
+// = 32) and adds `enclave.*` bait metadata. BLA 3.6.1 writes no breaker into a GGUF file: it appends string
+// keys (`general.description` tagged `[BLA-MODEL-SHIELD] `, `enclave.delegation.manifest`, canary and
+// diagnostic keys) and one `enclave.topology.slots` u32 array, then re-pads the tensor data to the new alignment.
 //
-// Gate: the breaker must be present (safetensors: depth > 32 with BLA's literal note; GGUF: key
-// `enclave.nesting.breaker`, array depth > 32). Only then are the other BLA-added entries removed as
-// well. That restores the original file, including GGUF tensor-data alignment, which BLA does not repair.
+// Gate: safetensors needs the breaker (depth > 32 with BLA's literal note). GGUF needs the breaker (key
+// `enclave.nesting.breaker`, array depth > 32), or the tagged description, or `enclave.delegation.manifest`.
+// Only then are the other BLA-added entries removed as well.
+// A breaker file (3.1.0) gets its tail copied as it is: BLA 3.1.0 does not repair alignment, so that restores
+// the original. Any other GGUF gets its tensor data re-padded to the new alignment, as BLA 3.6.1 does.
 // Tensor bytes are never read or changed: they are copied through.
 import { closeSync, fstatSync, openSync, readSync, writeSync } from "node:fs";
 
@@ -178,9 +183,18 @@ interface GgufParsed {
   tensorCount: bigint;
   entries: GgufEntry[];
   kvEnd: number;
+  /** End of the tensor-info records. */
+  infoEnd: number;
+  alignment: number;
+  /** Where a loader looks for tensor data: `infoEnd` rounded up to `alignment`. */
+  dataStart: number;
 }
-const BLA_GGUF_KEYS = /^enclave\.(delegation\.manifest|nesting\.breaker|canary\.token\.\d+|canary\.transport\.\d+|diagnostic\.\d+)$/;
+const BLA_GGUF_KEYS = /^enclave\.(delegation\.manifest|nesting\.breaker|topology\.slots|canary\.token\.\d+|canary\.transport\.\d+|diagnostic\.\d+)$/;
 const DESCRIPTION_TAG = "[BLA-MODEL-SHIELD] ";
+const GGUF_TYPE_U32 = 4;
+const MAX_GGUF_TENSORS = 1_000_000;
+const MAX_GGUF_ALIGNMENT = 1 << 20;
+const alignUp = (n: number, a: number): number => Math.ceil(n / a) * a;
 
 function readGguf(fd: number, size: number): GgufParsed | undefined {
   if (size < 24) return undefined;
@@ -191,6 +205,7 @@ function readGguf(fd: number, size: number): GgufParsed | undefined {
   const kvCount = w.u64(16);
   if (kvCount > 1_000_000) return undefined;
   const entries: GgufEntry[] = [];
+  let alignment = 32;
   let at = 24;
   for (let i = 0; i < kvCount; i++) {
     const start = at;
@@ -201,17 +216,33 @@ function readGguf(fd: number, size: number): GgufParsed | undefined {
     const v = skipValue(w, type, valueAt, 0);
     const head = type === STRING ? w.get(valueAt + 8, Math.min(w.u64(valueAt), DESCRIPTION_TAG.length)).toString("utf8") : "";
     entries.push({ key, start, end: v.end, frames: v.frames, head });
+    if (key === "general.alignment") {
+      const a = type === GGUF_TYPE_U32 ? w.u32(valueAt) : 0;
+      if (a === 0 || a % 8 !== 0 || a > MAX_GGUF_ALIGNMENT) return undefined;
+      alignment = a;
+    }
     at = v.end;
   }
   if (at > size) return undefined;
-  return { version, tensorCount: w.get(8, 8).readBigUInt64LE(0), entries, kvEnd: at };
+  const tensorCount = w.get(8, 8).readBigUInt64LE(0);
+  if (tensorCount > BigInt(MAX_GGUF_TENSORS)) return undefined;
+  const kvEnd = at;
+  for (let t = 0; t < Number(tensorCount); t++) {
+    const nameLen = w.u64(at);
+    const nDims = w.u32(at + 8 + nameLen);
+    if (nDims > 4) return undefined;
+    at += 8 + nameLen + 4 + nDims * 8 + 4 + 8;
+  }
+  if (at > size) return undefined;
+  return { version, tensorCount, entries, kvEnd, infoEnd: at, alignment, dataStart: alignUp(at, alignment) };
 }
 
 function ggufDecoys(p: GgufParsed): { remove: GgufEntry[]; depth: number } {
   const breaker = p.entries.find((e) => e.key === "enclave.nesting.breaker" && e.frames > MODEL_NESTING_LIMIT);
-  if (!breaker) return { remove: [], depth: 0 };
-  const remove = p.entries.filter((e) => BLA_GGUF_KEYS.test(e.key) || (e.key === "general.description" && e.head === DESCRIPTION_TAG));
-  return { remove, depth: breaker.frames };
+  const tagged = (e: GgufEntry) => e.key === "general.description" && e.head === DESCRIPTION_TAG;
+  if (!breaker && !p.entries.some((e) => e.key === "enclave.delegation.manifest" || tagged(e))) return { remove: [], depth: 0 };
+  const remove = p.entries.filter((e) => BLA_GGUF_KEYS.test(e.key) || tagged(e));
+  return { remove, depth: breaker?.frames ?? 0 };
 }
 
 // ---- public ----
@@ -256,6 +287,9 @@ export function cleanModel(src: string, dst: string): ModelDecoys | undefined {
         if (!p) return undefined;
         const d = ggufDecoys(p);
         if (!d.remove.length) return undefined;
+        // no breaker: BLA re-padded the data, so the data must be re-padded again; a data section cut short cannot be
+        const rebuild = d.depth === 0;
+        if (rebuild && size > p.infoEnd && p.dataStart > size) return undefined;
         const out = to();
         try {
           const prefix = readAt(from, 0, 24);
@@ -267,7 +301,15 @@ export function cleanModel(src: string, dst: string): ModelDecoys | undefined {
             copyRange(from, out, e.start, e.end, w);
             w += e.end - e.start;
           }
-          copyRange(from, out, p.kvEnd, size, w);
+          if (rebuild) {
+            copyRange(from, out, p.kvEnd, p.infoEnd, w);
+            w += p.infoEnd - p.kvEnd;
+            const pad = alignUp(w, p.alignment) - w;
+            writeSync(out, Buffer.alloc(pad), 0, pad, w);
+            copyRange(from, out, Math.min(p.dataStart, size), size, w + pad);
+          } else {
+            copyRange(from, out, p.kvEnd, size, w);
+          }
         } finally {
           closeSync(out);
         }
